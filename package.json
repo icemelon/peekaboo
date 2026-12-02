@@ -1,0 +1,11 @@
+{
+  "name": "peekaboo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Flash cards for kids on iPhone: Chinese characters, English words, anything (installable web app)",
+  "scripts": {
+    "test": "node --test test/",
+    "serve": "python3 -m http.server 8765"
+  }
+}

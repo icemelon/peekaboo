@@ -1,0 +1,67 @@
+# Deploy the app to GitHub Pages on every push to main.
+# js/config.js is not in git; it is written here from repository secrets:
+#   SUPABASE_URL              e.g. https://abcdefghijkl.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY  sb_publishable_…  (never the service_role / secret key)
+# Set them with:  gh secret set SUPABASE_URL  /  gh secret set SUPABASE_PUBLISHABLE_KEY
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write js/config.js from secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Set the SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY repository secrets first."
+            exit 1
+          fi
+          case "$SUPABASE_PUBLISHABLE_KEY" in
+            sb_secret_*) echo "::error::That is the secret key. Use the publishable key."; exit 1 ;;
+          esac
+          node -e 'const e = process.env; require("fs").writeFileSync("js/config.js",
+            `export const SUPABASE_URL = ${JSON.stringify(e.SUPABASE_URL)};\nexport const SUPABASE_PUBLISHABLE_KEY = ${JSON.stringify(e.SUPABASE_PUBLISHABLE_KEY)};\n`)'
+
+      - name: Collect the site files
+        run: |
+          mkdir _site
+          cp -R index.html manifest.webmanifest sw.js css js icons sample _site/
+          rm -f _site/js/config.example.js
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

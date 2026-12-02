@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+tools/.out/
+
+# Supabase settings: written by the deploy workflow from GitHub secrets; local copy for development
+js/config.js

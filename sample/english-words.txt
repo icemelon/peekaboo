@@ -1,0 +1,7 @@
+cat
+dog
+sun
+moon
+apple
+ice cream
+butterfly
