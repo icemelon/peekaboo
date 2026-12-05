@@ -3,6 +3,9 @@ import * as store from "./store.js";
 import * as sync from "./sync.js";
 import * as remote from "./remote.js";
 
+// Which deploy this code is (written by the deploy workflow; absent in a local checkout).
+const { VERSION = "dev", BUILT = "" } = await import("./version.js").catch(() => ({}));
+
 const app = document.getElementById("app");
 const toastEl = document.getElementById("toast");
 const textFileInput = document.getElementById("file-text");
@@ -794,6 +797,11 @@ function settingsView() {
       <button class="btn danger" data-action="delete-all">Delete all card sets</button>
       ${owner ? `<button class="btn danger" data-action="delete-account">Delete this account</button>` : ""}
     </section>
+    <section class="panel">
+      <span class="label">App version</span>
+      <p class="muted small">${esc(VERSION)}${BUILT ? ` · ${esc(new Date(BUILT).toLocaleString())}` : ""}</p>
+      <button class="btn" data-action="check-update">Check for updates</button>
+    </section>
     <p class="muted center small">Smart review picks the cards that need practice most: misses come first and come back again within the round; known cards still return now and then for review.</p>`;
 }
 
@@ -1139,6 +1147,11 @@ app.addEventListener("click", async (e) => {
   switch (action) {
     case "noop":
       break;
+    case "check-update":
+      el.disabled = true;
+      await checkForUpdate({ manual: true });
+      if (document.body.contains(el)) el.disabled = false;
+      break;
     case "go":
       go(el.dataset.to);
       break;
@@ -1479,10 +1492,66 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Backspace" || e.key === "z") undo();
 });
 
+// ---------- updates ----------
+// A home-screen app on iOS is usually resumed, not restarted, so it would keep
+// running old code after a deploy. On every resume (and every 30 minutes) compare
+// this code's version with the live one, and if there's a newer one ask whether
+// to update now. "Later" hides the question until the next version.
+async function liveVersion() {
+  try {
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+    return res.ok ? (await res.json()).version || null : null;
+  } catch {
+    return null; // offline: nothing to compare
+  }
+}
+
+let declinedVersion = null;
+
+function showUpdateDialog(live) {
+  if (document.getElementById("update-dialog")) return;
+  const box = document.createElement("div");
+  box.id = "update-dialog";
+  box.innerHTML = `<div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="update-title">
+      <h2 id="update-title">New version available</h2>
+      <p>Update Peekaboo to get the latest changes. Your cards and progress are safe.</p>
+      ${view.name === "study" ? `<p class="muted small">Updating restarts the app; tap Continue afterwards to pick up your round.</p>` : ""}
+      <div class="dialog-actions">
+        <button class="btn" data-update="later">Later</button>
+        <button class="btn primary" data-update="now">Update</button>
+      </div>
+    </div>`;
+  box.addEventListener("click", (e) => {
+    const choice = e.target.closest("[data-update]")?.dataset.update;
+    if (choice === "now") location.reload();
+    else if (choice === "later") {
+      declinedVersion = live;
+      box.remove();
+    }
+  });
+  document.body.appendChild(box);
+  box.querySelector('[data-update="now"]').focus();
+}
+
+async function checkForUpdate({ manual = false } = {}) {
+  if (VERSION === "dev") {
+    if (manual) toast("Local copy — no version to compare");
+    return;
+  }
+  const live = await liveVersion();
+  if (!live || live === VERSION) {
+    if (manual) toast(live ? "You have the latest version" : "Can't check right now — are you offline?");
+    return;
+  }
+  if (manual) location.reload();
+  else if (live !== declinedVersion) showUpdateDialog(live);
+}
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     if (view.name === "study") keepAwake();
     scheduleSync(0);
+    checkForUpdate();
   } else if (state && sync.outboxSize(state.outbox)) {
     runSync({ includeAnswers: true }); // leaving the app: send everything now
   }
@@ -1495,6 +1564,8 @@ window.addEventListener("offline", () => {
 setInterval(() => {
   if (document.visibilityState === "visible" && view.name !== "study") scheduleSync(0);
 }, 60_000);
+setInterval(() => document.visibilityState === "visible" && checkForUpdate(), 30 * 60_000);
+setTimeout(() => checkForUpdate(), 5_000); // also shortly after start
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("SW registration failed", err));

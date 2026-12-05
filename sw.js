@@ -18,6 +18,7 @@ const APP_FILES = [
   "./js/sync.js",
   "./js/remote.js",
   "./js/config.js",
+  "./js/version.js",
   "./js/vendor/supabase.js",
   "./manifest.webmanifest",
   "./icons/icon-180.png",

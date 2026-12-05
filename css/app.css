@@ -361,3 +361,17 @@ select {
 #toast { display: flex; align-items: center; gap: 12px; }
 #toast.has-action { pointer-events: auto; }
 #toast button { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 4px 2px; font-size: 15px; }
+
+/* ---------- update dialog ---------- */
+#update-dialog {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px;
+  background: rgba(20, 16, 12, 0.45);
+}
+.dialog-card {
+  width: 100%; max-width: 360px; background: var(--surface); color: var(--ink);
+  border-radius: 20px; padding: 22px 20px 18px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); text-align: center;
+}
+.dialog-card h2 { margin: 0 0 8px; font-size: 20px; }
+.dialog-card p { margin: 0 0 10px; }
+.dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.dialog-actions .btn { margin: 0; }

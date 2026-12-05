@@ -159,5 +159,8 @@ Code map: `core.js` cards/rounds/scheduling · `sync.js` outbox + merging (pure)
 `remote.js` all Supabase calls · `store.js` on-device storage · `app.js` screens.
 
 Updates: the service worker is "fresh when online" — with a connection the app loads the
-latest files from the server (so a deploy shows up on the next launch); offline, or if the
-server takes over 3 s, it opens from the saved copy, which is refreshed on every online launch.
+latest files from the server; offline, or if the server takes over 3 s, it opens from the saved
+copy. Because iOS usually *resumes* a home-screen app instead of restarting it, the app also
+compares its version (`js/version.js`, written at deploy) with the live `version.json` on every
+resume and every 30 minutes, and offers an **Update** dialog when there's a newer one.
+Settings shows the running version and has **Check for updates**.
