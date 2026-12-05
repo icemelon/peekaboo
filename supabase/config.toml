@@ -373,7 +373,7 @@ authorization_url_path = "/oauth/consent"
 allow_dynamic_registration = false
 
 [edge_runtime]
-enabled = false
+enabled = true
 # Supported request policies: `oneshot`, `per_worker`.
 # `per_worker` (default) — enables hot reload during local development.
 # `oneshot` — fallback mode if hot reload causes issues (e.g. in large repos or with symlinks).
@@ -423,3 +423,10 @@ content_path = "./supabase/templates/code.html"
 [auth.email.template.confirmation]
 subject = "Your Peekaboo code"
 content_path = "./supabase/templates/code.html"
+
+# Edge Functions. The Supabase GitHub integration deploys the ones declared here.
+# verify_jwt is off because the function checks the caller itself (auth.getUser),
+# which works with Supabase's newer API keys / JWT signing keys.
+[functions.send-invite]
+enabled = true
+verify_jwt = false

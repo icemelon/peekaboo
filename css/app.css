@@ -285,6 +285,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .member > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .member small { color: var(--muted); font-size: 13px; }
 .member .btn.link.small { width: auto; margin: 0; flex: none; }
+.member-actions { display: flex; gap: 10px; flex: none; }
 code { font-size: 14px; background: var(--line); padding: 1px 5px; border-radius: 5px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; }
 .section-head h2 { font-size: 18px; margin: 0; }

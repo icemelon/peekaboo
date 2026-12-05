@@ -82,8 +82,8 @@ Then on the iPhone:
 - **Sign-in** is by a 6-digit code sent to your email (a sign-in *link* would open Safari
   instead of the home-screen app). Optionally set a password in Settings. A device stays
   signed in until you sign out.
-- **Family members:** the owner invites them by email (Settings → Family members). They
-  sign in with that email and the account appears. Everyone in the account sees and edits
+- **Family members:** the owner invites them by email (Settings → Family members); they get
+  an invitation email, sign in with that email and the account appears. Everyone in the account sees and edits
   the same card sets and progress. Members can leave; the owner can remove them.
 - **Sync:** the device's copy is the working copy (works offline); changes go to the server
   when online — after edits, when leaving a study round, when switching away from the app.
@@ -110,6 +110,13 @@ Then on the iPhone:
    select * from public.generate_signup_codes(3, 'cousins', 1, now() + interval '30 days');
    select code, note, uses, max_uses, expires_at from public.signup_codes;  -- what's been used
    ```
+
+6. **Invitation emails** (Edge Function `supabase/functions/send-invite`, deployed by the
+   GitHub integration): add the secret **`RESEND_API_KEY`** under Supabase → Edge Functions →
+   Secrets (a Resend key with sending access for your domain). Without it, inviting still
+   works and the app offers the share sheet instead. Optional secrets: `INVITE_FROM`, `APP_URL`.
+7. **Email templates on new free-tier projects** can't be changed in the dashboard; set them
+   with `zsh tools/set_email_templates.sh <project-ref>` (needs a Supabase access token).
 
 Free-tier notes: a project with no activity for ~7 days is paused (the app keeps working on
 the device; click **Resume** in the dashboard to sync again). The built-in email sender allows

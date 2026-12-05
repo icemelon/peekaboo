@@ -794,7 +794,10 @@ function membersView() {
   const invites = data.invites
     .map(
       (i) => `<li class="member"><span><b>${esc(i.email)}</b><small>Invited · waiting for them to sign in</small></span>
-        <button class="btn link small" data-action="cancel-invite" data-email="${esc(i.email)}">Cancel</button></li>`,
+        <span class="member-actions">
+          <button class="btn link small" data-action="resend-invite" data-email="${esc(i.email)}">Resend</button>
+          <button class="btn link small" data-action="cancel-invite" data-email="${esc(i.email)}">Cancel</button>
+        </span></li>`,
     )
     .join("");
   return `
@@ -809,7 +812,7 @@ function membersView() {
               <input id="invite-email" type="email" autocomplete="off" placeholder="Their email" required>
               <button class="btn inline primary" type="submit">Invite</button>
             </form>
-            <p class="muted small">They open Peekaboo and sign in with that email — the account appears for them.</p>
+            <p class="muted small">We email them a link to Peekaboo. They sign in with that email and the account appears for them.</p>
           </section>`
         : `<section class="panel"><button class="btn danger" data-action="leave-account">Leave this account</button></section>`
     }`;
@@ -1032,6 +1035,32 @@ async function loadSample() {
   }
 }
 
+/**
+ * Email the invitation; if that fails, offer the share sheet with the same
+ * message so the owner can send it themselves.
+ */
+async function emailInvite(email) {
+  try {
+    await remote.sendInviteEmail(accountId(), email);
+    toast(`Invitation emailed to ${email}`);
+  } catch (err) {
+    console.warn("invitation email failed", err);
+    const link = location.origin + location.pathname;
+    const text = `I added you to ${state.account.name}'s flash cards on Peekaboo. Open ${link} and sign in with ${email}.`;
+    try {
+      if (navigator.share) {
+        toast("Couldn't email the invitation — send this message instead");
+        await navigator.share({ text });
+      } else {
+        await navigator.clipboard?.writeText(text);
+        toast("Couldn't email the invitation — message copied, send it to them");
+      }
+    } catch {
+      toast(`Invite saved, but the email failed: ${remote.explain(err)}`);
+    }
+  }
+}
+
 /** Run an async server action with a busy screen-lock and a readable error. */
 async function attempt(fn, button) {
   if (button) button.disabled = true;
@@ -1073,17 +1102,7 @@ app.addEventListener("submit", async (e) => {
       view.data = null;
       view.loading = false;
       render();
-      const link = location.origin + location.pathname;
-      const text = `I added you to ${state.account.name}'s flash cards on Peekaboo. Open ${link} and sign in with ${email}.`;
-      try {
-        if (navigator.share) await navigator.share({ text });
-        else {
-          await navigator.clipboard?.writeText(text);
-          toast("Invite saved — message copied, send it to them");
-        }
-      } catch {
-        toast(`Invited ${email}`);
-      }
+      await emailInvite(email);
     }
   }
 });
@@ -1171,6 +1190,11 @@ app.addEventListener("click", async (e) => {
       }
       break;
     }
+    case "resend-invite":
+      el.disabled = true;
+      await emailInvite(el.dataset.email);
+      if (document.body.contains(el)) el.disabled = false;
+      break;
     case "cancel-invite":
       if (await attempt(() => remote.cancelInvite(accountId(), el.dataset.email).then(() => true), el)) {
         view.data = null;

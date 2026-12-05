@@ -123,6 +123,20 @@ export async function invite(accountId, email) {
   check(await sb.from("account_invites").insert({ account_id: accountId, email: email.trim().toLowerCase() }));
 }
 
+/** Email the invitation (Edge Function "send-invite"; owner only). Throws with a readable message. */
+export async function sendInviteEmail(accountId, email) {
+  const { error } = await sb.functions.invoke("send-invite", { body: { account_id: accountId, email } });
+  if (!error) return;
+  let message = error.message;
+  try {
+    const body = await error.context?.json?.();
+    if (body?.error) message = body.error;
+  } catch {
+    /* keep the generic message */
+  }
+  throw new Error(message);
+}
+
 export async function cancelInvite(accountId, email) {
   check(await sb.from("account_invites").delete().eq("account_id", accountId).eq("email", email));
 }
