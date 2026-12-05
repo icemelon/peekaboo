@@ -10,8 +10,7 @@ const ACCOUNT_PREFIX = "peekaboo-account-";
 const LEGACY_KEYS = ["peekaboo-v1", "hanzi-flashcards-v1"];
 
 export const DEFAULT_SETTINGS = {
-  smartLength: 20, // turns per smart round: 20 (default), a custom number, or 0 = endless
-  smartCustom: null, // the last custom round length, remembered while 20 / Endless is picked
+  smartLength: 20, // cards per smart round (the app's slider: 5–100); 0 = endless (older versions)
   font: "kai", // Chinese font: kai | song | hei
   grid: true, // draw the 田字格 practice grid behind Chinese characters
   splitChinese: true, // import: Chinese words become one card per character
@@ -26,8 +25,7 @@ export function cleanSettings(raw) {
   }
   delete settings.sessionSize;
   settings.smartLength = cleanLength(settings.smartLength, 20, { allowEndless: true });
-  settings.smartCustom = settings.smartCustom == null ? null : cleanLength(settings.smartCustom, null);
-  if (settings.smartLength && settings.smartLength !== 20) settings.smartCustom = settings.smartLength;
+  delete settings.smartCustom; // from the short-lived 20 · Custom · Endless picker
   return settings;
 }
 

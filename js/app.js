@@ -23,7 +23,10 @@ const MODE_LABEL = { scan: "Full scan", smart: "Smart review", practice: "Practi
 const LEVEL_LABEL = { new: "New", weak: "Weak", learning: "Learning", strong: "Strong" };
 const LEVELS = ["new", "weak", "learning", "strong"];
 const DEFAULT_ROUND = 20;
-const CUSTOM_STEP = 5;
+const ROUND_MIN = 5;
+const ROUND_MAX = 100;
+const ROUND_STEP = 5;
+const ENDLESS_NOTCH = ROUND_MAX + ROUND_STEP; // the slider's last position = Endless
 const FONTS = [
   { id: "kai", label: "楷 Kai" },
   { id: "song", label: "宋 Song" },
@@ -524,13 +527,13 @@ function setView() {
   const counts = levelCounts(list);
   const scan = activeSession("scan");
   const smart = activeSession("smart");
-  const len = state.settings.smartLength;
+  const len = roundLength();
   const progressText = (s) => {
     const p = core.progress(s);
     return p.total == null ? `Continue · ${p.done} done` : `Continue ${p.done + 1} / ${p.total}`;
   };
   const scanSub = scan ? progressText(scan) : plural(n, "card");
-  const smartSub = smart ? progressText(smart) : len ? plural(len, "card") : "Endless";
+  const smartSub = smart ? progressText(smart) : len === 0 ? "Endless" : plural(len, "card");
   const legend = LEVELS.map((x) => `<span><i class="dot ${x}"></i>${counts[x]} ${LEVEL_LABEL[x]}</span>`).join("");
 
   const groups = ids
@@ -562,7 +565,7 @@ function setView() {
         ${smart ? `<button class="btn link small" data-action="restart" data-mode="smart">New round</button>` : ""}
       </div>
     </section>
-    ${lengthPicker(len)}
+    ${lengthPicker()}
     <div class="section-head">
       <h2>Cards</h2>
       <span>
@@ -575,36 +578,28 @@ function setView() {
     ${single ? manageSetPanel(l) : `<section class="panel"><button class="btn" data-action="reset-progress">Reset progress</button></section>`}`;
 }
 
-/** Smart round length: 20 · Custom (stepper) · Endless. */
-function lengthPicker(len) {
-  const custom = state.settings.smartCustom;
-  const mode = len === 0 ? "endless" : len === DEFAULT_ROUND ? "default" : "custom";
-  const options = [
-    { id: "default", label: String(DEFAULT_ROUND) },
-    { id: "custom", label: mode === "custom" ? String(len) : custom ? `Custom (${custom})` : "Custom" },
-    { id: "endless", label: "Endless" },
-  ];
-  const stepper =
-    mode === "custom"
-      ? `<div class="stepper">
-          <button class="icon-btn" data-action="length-step" data-step="-${CUSTOM_STEP}" aria-label="Fewer cards" ${len <= 1 ? "disabled" : ""}>−</button>
-          <button class="stepper-value" data-action="length-type" aria-label="Type a number">${plural(len, "card")}</button>
-          <button class="icon-btn" data-action="length-step" data-step="${CUSTOM_STEP}" aria-label="More cards" ${len >= store.MAX_ROUND ? "disabled" : ""}>+</button>
-        </div>`
-      : "";
-  return `<div class="length-row"><span>Smart round</span>${segmented("set-length", options, mode)}</div>${stepper}`;
+/**
+ * Smart round length: one slider — ROUND_MIN–ROUND_MAX cards in steps of
+ * ROUND_STEP, and one more notch at the far right for Endless (stored as 0).
+ */
+function roundLength() {
+  const len = state.settings.smartLength;
+  if (len === 0) return 0;
+  return len >= ROUND_MIN ? Math.min(len, ROUND_MAX) : DEFAULT_ROUND;
 }
+const lengthFromSlider = (v) => (Number(v) > ROUND_MAX ? 0 : Number(v));
+const lengthLabel = (len) => (len === 0 ? "∞ Endless" : plural(len, "card"));
 
-function setRoundLength(n) {
-  const len = store.cleanLength(n, null, { allowEndless: true });
-  if (len == null) {
-    toast(`Choose a number from 1 to ${store.MAX_ROUND}`);
-    return;
-  }
-  state.settings.smartLength = len;
-  if (len && len !== DEFAULT_ROUND) state.settings.smartCustom = len;
-  queueAccount();
-  commit();
+function lengthPicker() {
+  const len = roundLength();
+  const label = lengthLabel(len);
+  return `<div class="length-row">
+      <label for="round-slider">Smart round</label>
+      <input id="round-slider" type="range" min="${ROUND_MIN}" max="${ENDLESS_NOTCH}" step="${ROUND_STEP}"
+        value="${len === 0 ? ENDLESS_NOTCH : len}" data-action="round-slider" aria-valuetext="${label}">
+      <output for="round-slider" data-round-label>${label}</output>
+      <span class="round-scale" aria-hidden="true"><span>${ROUND_MIN}</span><span>∞</span></span>
+    </div>`;
 }
 
 function manageSetPanel(l) {
@@ -912,7 +907,7 @@ function startSession(mode, { fresh = false } = {}) {
     const session =
       mode === "scan"
         ? core.createSession("scan", list.map((c) => c.id))
-        : core.createSmartSession(list, state.settings.smartLength);
+        : core.createSmartSession(list, roundLength());
     setSession(mode, session);
   }
   undoStack = [];
@@ -1309,30 +1304,6 @@ app.addEventListener("click", async (e) => {
       go("study", { mode: "practice" });
       break;
     }
-    case "set-length": {
-      const mode = el.dataset.value;
-      if (mode === "default") setRoundLength(DEFAULT_ROUND);
-      else if (mode === "endless") setRoundLength(0);
-      else if (state.settings.smartLength !== 0 && state.settings.smartLength !== DEFAULT_ROUND) {
-        // Already on Custom: tapping it again lets you type a number.
-        const typed = prompt(`Cards per smart round (1–${store.MAX_ROUND})`, String(state.settings.smartLength));
-        if (typed != null) setRoundLength(parseInt(typed, 10));
-      } else setRoundLength(state.settings.smartCustom || 30);
-      break;
-    }
-    case "length-step": {
-      const now = state.settings.smartLength;
-      const step = Number(el.dataset.step);
-      // Step to the next multiple of 5 (e.g. 12 → 15 or 10), within 1–MAX_ROUND.
-      const next = step > 0 ? Math.floor(now / step) * step + step : Math.ceil(now / -step) * -step + step;
-      setRoundLength(Math.min(store.MAX_ROUND, Math.max(1, next)));
-      break;
-    }
-    case "length-type": {
-      const typed = prompt(`Cards per smart round (1–${store.MAX_ROUND})`, String(state.settings.smartLength));
-      if (typed != null) setRoundLength(parseInt(typed, 10));
-      break;
-    }
     case "remove-card": {
       const fromCard = view.name === "card";
       removeCard(el.dataset.id);
@@ -1431,8 +1402,26 @@ app.addEventListener("click", async (e) => {
   }
 });
 
+app.addEventListener("input", (e) => {
+  if (e.target.dataset?.action !== "round-slider") return;
+  const len = lengthFromSlider(e.target.value);
+  const label = lengthLabel(len);
+  const out = document.querySelector("[data-round-label]");
+  if (out) out.textContent = label;
+  e.target.setAttribute("aria-valuetext", label);
+  const sub = document.querySelector(".mode-card.smart .mode-sub");
+  if (sub && !activeSession("smart")) sub.textContent = len === 0 ? "Endless" : label;
+});
+
 app.addEventListener("change", (e) => {
   const { action } = e.target.dataset || {};
+  if (action === "round-slider") {
+    state.settings.smartLength = lengthFromSlider(e.target.value);
+    queueAccount();
+    save(); // no re-render: the slider and labels already show the value
+    scheduleSync();
+    return;
+  }
   if (action === "toggle-split") {
     const typed = document.getElementById("add-text")?.value || "";
     state.settings.splitChinese = e.target.checked;

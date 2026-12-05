@@ -317,17 +317,18 @@ code { font-size: 14px; background: var(--line); padding: 1px 5px; border-radius
 /* ---------- set page ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 12px; font-size: 14px; font-weight: 600; }
-.length-row { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; }
-.length-row > span { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.length-row .segmented { flex: 1; background: var(--surface); box-shadow: var(--shadow); }
-.length-row .segmented button.on { background: var(--bg); }
-.length-row .segmented button { white-space: nowrap; }
-.stepper { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 6px 0 2px; }
-.stepper .icon-btn { width: 40px; height: 40px; font-size: 22px; background: var(--surface); box-shadow: var(--shadow); }
-.stepper-value {
-  min-width: 112px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
-  padding: 8px 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+.length-row {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; margin: 12px 0 4px;
 }
+.length-row > label { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.length-row input[type="range"] { flex: 1; min-width: 0; height: 32px; accent-color: var(--accent); }
+.length-row output { min-width: 72px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* scale under the slider: the smallest round at the left, Endless (∞) at the far right */
+.round-scale {
+  grid-column: 2; display: flex; justify-content: space-between; padding: 0 3px; margin-top: -4px;
+  font-size: 11px; line-height: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.round-scale span:last-child { font-size: 14px; }
 .group-head { font-size: 15px; color: var(--muted); margin: 14px 0 8px; }
 .small-empty { padding-top: 6vh; }
 .tile.editing { animation: wiggle 0.3s ease-in-out; }

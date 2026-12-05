@@ -10,17 +10,11 @@ test("round length: 1–200 or endless; anything else falls back", () => {
   for (const bad of [-5, 3.5, MAX_ROUND + 1, "abc", null, undefined]) assert.equal(cleanLength(bad, 20), 20, String(bad));
 });
 
-test("settings: default 20; custom lengths are remembered; old 10-card rounds become custom", () => {
+test("settings: default 20; any valid length is kept; old picker leftovers are dropped", () => {
   assert.equal(cleanSettings({}).smartLength, 20);
-  assert.equal(cleanSettings({}).smartCustom, null);
-  const custom = cleanSettings({ smartLength: 35 });
-  assert.deepEqual([custom.smartLength, custom.smartCustom], [35, 35]);
-  const backTo20 = cleanSettings({ smartLength: 20, smartCustom: 35 });
-  assert.deepEqual([backTo20.smartLength, backTo20.smartCustom], [20, 35], "switching to 20 keeps the custom number");
-  const endless = cleanSettings({ smartLength: 0, smartCustom: 50 });
-  assert.deepEqual([endless.smartLength, endless.smartCustom], [0, 50]);
-  const old = cleanSettings({ smartLength: 10 });
-  assert.deepEqual([old.smartLength, old.smartCustom], [10, 10]);
+  assert.equal(cleanSettings({ smartLength: 35 }).smartLength, 35);
+  assert.equal(cleanSettings({ smartLength: 0 }).smartLength, 0, "old Endless setting is still readable");
+  assert.equal("smartCustom" in cleanSettings({ smartLength: 35, smartCustom: 35 }), false);
   assert.equal(cleanSettings({ smartLength: "nonsense" }).smartLength, 20);
   assert.equal(cleanSettings({ sessionSize: 30 }).smartLength, 20, "pre-accounts setting migrates");
 });
