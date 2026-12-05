@@ -95,8 +95,10 @@ Then on the iPhone:
 ### Server setup (Supabase, once)
 
 1. Create a project at supabase.com (free tier is fine).
-2. Apply the schema: paste `supabase/migrations/*_peekaboo_init.sql` into the SQL editor and run it,
-   or with the CLI: `supabase link --project-ref <ref>` then `supabase db push`.
+2. Connect the repo in Supabase (**Project Settings → Integrations → GitHub**), with
+   **Supabase directory** `.`, **production branch** `main`, and **Deploy to production** on.
+   Every push to `main` then applies new files in `supabase/migrations/` (only new ones).
+   To change the schema, add a new migration file — never edit or delete one that has run.
 3. **Authentication → Email Templates**: in **Magic Link** and **Confirm signup**, use the
    body of `supabase/templates/code.html` (it shows `{{ .Token }}`, the 6-digit code).
 4. Set the **Project URL** and **publishable key** as the repository secrets above

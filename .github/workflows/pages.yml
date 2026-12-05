@@ -1,4 +1,6 @@
 # Deploy the app to GitHub Pages on every push to main.
+# Database migrations are NOT applied here: the Supabase GitHub integration
+# ("Deploy to production" on main) applies supabase/migrations/ itself.
 # js/config.js is not in git; it is written here from repository secrets:
 #   SUPABASE_URL              e.g. https://abcdefghijkl.supabase.co
 #   SUPABASE_PUBLISHABLE_KEY  sb_publishable_…  (never the service_role / secret key)
