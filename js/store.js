@@ -10,7 +10,8 @@ const ACCOUNT_PREFIX = "peekaboo-account-";
 const LEGACY_KEYS = ["peekaboo-v1", "hanzi-flashcards-v1"];
 
 export const DEFAULT_SETTINGS = {
-  smartLength: 20, // turns per smart round: 10, 20, or 0 = endless
+  smartLength: 20, // turns per smart round: 20 (default), a custom number, or 0 = endless
+  smartCustom: null, // the last custom round length, remembered while 20 / Endless is picked
   font: "kai", // Chinese font: kai | song | hei
   grid: true, // draw the 田字格 practice grid behind Chinese characters
   splitChinese: true, // import: Chinese words become one card per character
@@ -24,8 +25,19 @@ export function cleanSettings(raw) {
     settings.smartLength = raw.sessionSize <= 10 ? 10 : 20;
   }
   delete settings.sessionSize;
-  if (![10, 20, 0].includes(settings.smartLength)) settings.smartLength = 20;
+  settings.smartLength = cleanLength(settings.smartLength, 20, { allowEndless: true });
+  settings.smartCustom = settings.smartCustom == null ? null : cleanLength(settings.smartCustom, null);
+  if (settings.smartLength && settings.smartLength !== 20) settings.smartCustom = settings.smartLength;
   return settings;
+}
+
+export const MAX_ROUND = 200;
+
+/** A round length: whole number 1–MAX_ROUND (or 0 = endless when allowed); anything else → fallback. */
+export function cleanLength(value, fallback, { allowEndless = false } = {}) {
+  const n = Number(value);
+  if (allowEndless && n === 0) return 0;
+  return Number.isInteger(n) && n >= 1 && n <= MAX_ROUND ? n : fallback;
 }
 
 function read(key) {

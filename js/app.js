@@ -22,11 +22,8 @@ const UNDO_ICON =
 const MODE_LABEL = { scan: "Full scan", smart: "Smart review", practice: "Practice" };
 const LEVEL_LABEL = { new: "New", weak: "Weak", learning: "Learning", strong: "Strong" };
 const LEVELS = ["new", "weak", "learning", "strong"];
-const LENGTH_OPTIONS = [
-  { id: 10, label: "10" },
-  { id: 20, label: "20" },
-  { id: 0, label: "Endless" },
-];
+const DEFAULT_ROUND = 20;
+const CUSTOM_STEP = 5;
 const FONTS = [
   { id: "kai", label: "楷 Kai" },
   { id: "song", label: "宋 Song" },
@@ -271,6 +268,7 @@ async function runSync({ includeAnswers = false } = {}) {
     const res = await remote.pull(id, state.cursor);
     if (state?.account.id !== id) return;
     state = { ...sync.applyRemote(state, res), cursor: res.cursor, lastSyncedAt: Date.now() };
+    state.settings = store.cleanSettings(state.settings); // settings from other devices get the same checks
     save();
     syncStatus = { kind: "ok" };
     // Refresh the screen with what arrived, except where it would interrupt (a round, typing).
@@ -564,7 +562,7 @@ function setView() {
         ${smart ? `<button class="btn link small" data-action="restart" data-mode="smart">New round</button>` : ""}
       </div>
     </section>
-    <div class="length-row"><span>Smart round</span>${segmented("set-length", LENGTH_OPTIONS, len)}</div>
+    ${lengthPicker(len)}
     <div class="section-head">
       <h2>Cards</h2>
       <span>
@@ -575,6 +573,38 @@ function setView() {
     ${editing ? `<p class="muted small">Tap ✕ to remove a card from its set.</p>` : ""}
     ${groups}
     ${single ? manageSetPanel(l) : `<section class="panel"><button class="btn" data-action="reset-progress">Reset progress</button></section>`}`;
+}
+
+/** Smart round length: 20 · Custom (stepper) · Endless. */
+function lengthPicker(len) {
+  const custom = state.settings.smartCustom;
+  const mode = len === 0 ? "endless" : len === DEFAULT_ROUND ? "default" : "custom";
+  const options = [
+    { id: "default", label: String(DEFAULT_ROUND) },
+    { id: "custom", label: mode === "custom" ? String(len) : custom ? `Custom (${custom})` : "Custom" },
+    { id: "endless", label: "Endless" },
+  ];
+  const stepper =
+    mode === "custom"
+      ? `<div class="stepper">
+          <button class="icon-btn" data-action="length-step" data-step="-${CUSTOM_STEP}" aria-label="Fewer cards" ${len <= 1 ? "disabled" : ""}>−</button>
+          <button class="stepper-value" data-action="length-type" aria-label="Type a number">${plural(len, "card")}</button>
+          <button class="icon-btn" data-action="length-step" data-step="${CUSTOM_STEP}" aria-label="More cards" ${len >= store.MAX_ROUND ? "disabled" : ""}>+</button>
+        </div>`
+      : "";
+  return `<div class="length-row"><span>Smart round</span>${segmented("set-length", options, mode)}</div>${stepper}`;
+}
+
+function setRoundLength(n) {
+  const len = store.cleanLength(n, null, { allowEndless: true });
+  if (len == null) {
+    toast(`Choose a number from 1 to ${store.MAX_ROUND}`);
+    return;
+  }
+  state.settings.smartLength = len;
+  if (len && len !== DEFAULT_ROUND) state.settings.smartCustom = len;
+  queueAccount();
+  commit();
 }
 
 function manageSetPanel(l) {
@@ -1279,11 +1309,30 @@ app.addEventListener("click", async (e) => {
       go("study", { mode: "practice" });
       break;
     }
-    case "set-length":
-      state.settings.smartLength = Number(el.dataset.value);
-      queueAccount();
-      commit();
+    case "set-length": {
+      const mode = el.dataset.value;
+      if (mode === "default") setRoundLength(DEFAULT_ROUND);
+      else if (mode === "endless") setRoundLength(0);
+      else if (state.settings.smartLength !== 0 && state.settings.smartLength !== DEFAULT_ROUND) {
+        // Already on Custom: tapping it again lets you type a number.
+        const typed = prompt(`Cards per smart round (1–${store.MAX_ROUND})`, String(state.settings.smartLength));
+        if (typed != null) setRoundLength(parseInt(typed, 10));
+      } else setRoundLength(state.settings.smartCustom || 30);
       break;
+    }
+    case "length-step": {
+      const now = state.settings.smartLength;
+      const step = Number(el.dataset.step);
+      // Step to the next multiple of 5 (e.g. 12 → 15 or 10), within 1–MAX_ROUND.
+      const next = step > 0 ? Math.floor(now / step) * step + step : Math.ceil(now / -step) * -step + step;
+      setRoundLength(Math.min(store.MAX_ROUND, Math.max(1, next)));
+      break;
+    }
+    case "length-type": {
+      const typed = prompt(`Cards per smart round (1–${store.MAX_ROUND})`, String(state.settings.smartLength));
+      if (typed != null) setRoundLength(parseInt(typed, 10));
+      break;
+    }
     case "remove-card": {
       const fromCard = view.name === "card";
       removeCard(el.dataset.id);

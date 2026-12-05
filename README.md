@@ -17,10 +17,11 @@ and all data stays on the phone.
 - **Mark each card** Got it / Not yet. Mis-tapped? ↶ undoes it.
 - **Full scan**: every card, in the original order. Resumes where you stopped.
   At the end you can practise just the missed ones.
-- **Smart review**: pick the round length next to the buttons — **10**, **20** or **Endless**:
+- **Smart review**: pick the round length next to the buttons — **20** (default), **Custom**
+  (stepper, or tap the number to type 1–200) or **Endless**:
   - the cards that need practice most come first; a short set repeats its weakest cards
     to fill the round (never the same card twice in a row);
-  - a miss comes back 3 cards later (up to 2 more times; these don't count toward the 10/20);
+  - a miss comes back 3 cards later (up to 2 more times; these don't count toward the round length);
   - Endless picks each next card live until you tap **Finish round**;
   - well-known cards still come back now and then, more as days pass.
 - **Import a file** (.txt / .csv, UTF-8 or GBK) into any set, or as a new set named
