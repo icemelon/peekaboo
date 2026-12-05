@@ -1,7 +1,12 @@
-// Offline support. App files: served from cache, refreshed in the background
-// (a new version shows up the launch after it is published).
+// Offline support.
+// App files: fresh when online — fetched from the server (revalidated, so no
+// stale browser-cache copy), and the offline copy is refreshed each time. The
+// saved copy is used only when the network fails or takes longer than
+// NETWORK_TIMEOUT_MS. So a new version shows up on the next launch, and the app
+// still opens with no connection.
 // Font slices from jsDelivr: cached on first use, then served from cache.
-const CACHE = "peekaboo-v4";
+const CACHE = "peekaboo-v5";
+const NETWORK_TIMEOUT_MS = 3000;
 const FONT_CACHE = "peekaboo-fonts-v1";
 const APP_FILES = [
   "./",
@@ -60,15 +65,22 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
-  const cacheP = caches.open(CACHE);
-  const network = cacheP.then((cache) =>
-    fetch(req).then((res) => {
-      if (res.ok) cache.put(req, res.clone());
-      return res;
-    }),
-  );
+
+  // Ask the server (revalidating any HTTP-cached copy) and keep the offline copy current.
+  const network = fetch(req, { cache: "no-cache" }).then(async (res) => {
+    if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());
+    return res;
+  });
+  event.waitUntil(network.catch(() => {})); // finish refreshing the copy even if we answered from it
+
   event.respondWith(
-    cacheP.then((cache) => cache.match(req, { ignoreSearch: true })).then((hit) => hit || network),
+    (async () => {
+      const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS, null));
+      const first = await Promise.race([network, timeout]).catch(() => null);
+      if (first && first.ok) return first; // online: the latest version
+      const saved = await (await caches.open(CACHE)).match(req, { ignoreSearch: true });
+      if (saved) return saved; // offline, slow, or a server error: the saved copy
+      return first || network; // nothing saved: whatever the network gives (or wait for it)
+    })(),
   );
-  event.waitUntil(network.catch(() => {}));
 });

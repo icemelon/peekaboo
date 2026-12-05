@@ -158,5 +158,6 @@ Point your local `js/config.js` at it for testing (API `http://127.0.0.1:55321`,
 Code map: `core.js` cards/rounds/scheduling · `sync.js` outbox + merging (pure) ·
 `remote.js` all Supabase calls · `store.js` on-device storage · `app.js` screens.
 
-Updates: after you publish a change, the installed app picks it up on the
-next launch after that (the service worker refreshes its cache in the background).
+Updates: the service worker is "fresh when online" — with a connection the app loads the
+latest files from the server (so a deploy shows up on the next launch); offline, or if the
+server takes over 3 s, it opens from the saved copy, which is refreshed on every online launch.
