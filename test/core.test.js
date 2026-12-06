@@ -229,25 +229,75 @@ test("scan session: strict order, records stats, no repeats", () => {
   assert.deepEqual(s.missedIds, [cards[1].id]);
 });
 
-test("smart session: a miss comes back later, at most MAX_REPEATS times, stats recorded once", () => {
-  let cards = addItems([], ["a", "b", "c", "d", "e", "f"], "d").cards;
+/** Positions of a card in the queue. */
+const at = (queue, id) => queue.map((q, i) => (q.id === id ? i : -1)).filter((i) => i >= 0);
+
+test("smart session: a miss comes back after MISS_GAP cards, at most MAX_REPEATS times, stats recorded once", () => {
+  let cards = addItems([], Array.from({ length: 80 }, (_, i) => `w${i}`), "d").cards;
   const ids = cards.map((c) => c.id);
   let session = createSession("smart", ids);
-  ({ session, cards } = answer(session, cards, false)); // miss "a"
+  ({ session, cards } = answer(session, cards, false)); // miss the first card
+  assert.equal(MISS_GAP, 20);
   assert.equal(session.queue[1 + MISS_GAP].id, ids[0]);
   assert.equal(session.queue[1 + MISS_GAP].record, false);
   assert.equal(session.queue[1 + MISS_GAP].bonus, true);
   assert.equal(progress(session).done, 1, "the re-shown miss does not count as progress");
-  // Keep missing "a" every time it shows up; everything else is remembered.
+  // Keep missing it every time it shows up; everything else is remembered.
   let guard = 0;
-  while (!sessionDone(session) && guard++ < 50) {
-    const isA = session.queue[session.pos].id === ids[0];
-    ({ session, cards } = answer(session, cards, !isA));
+  while (!sessionDone(session) && guard++ < 200) {
+    const isFirst = session.queue[session.pos].id === ids[0];
+    ({ session, cards } = answer(session, cards, !isFirst));
   }
-  const appearances = session.queue.filter((q) => q.id === ids[0]).length;
-  assert.equal(appearances, 1 + MAX_REPEATS);
+  const seenAt = at(session.queue, ids[0]);
+  assert.equal(seenAt.length, 1 + MAX_REPEATS);
+  for (let k = 1; k < seenAt.length; k++) assert.ok(seenAt[k] - seenAt[k - 1] > MISS_GAP, `came back after ${seenAt[k] - seenAt[k - 1] - 1} cards`);
   assert.equal(cards[0].seen, 1, "repeats must not change stats");
   assert.equal(summarize(session).missed, 1);
+});
+
+test("a miss near the end of a round doesn't come back (fewer than MISS_GAP cards left)", () => {
+  let cards = addItems([], Array.from({ length: 30 }, (_, i) => `w${i}`), "d").cards;
+  let session = createSession("smart", cards.map((c) => c.id));
+  for (let i = 0; i < 15; i++) ({ session, cards } = answer(session, cards, true));
+  const missed = session.queue[session.pos].id;
+  ({ session, cards } = answer(session, cards, false));
+  assert.equal(session.queue.length, 30, "no copy added: only 14 cards were left");
+  assert.equal(at(session.queue, missed).length, 1);
+  assert.deepEqual(summarize(session).missedIds, [missed], "still offered in 'Practice these again'");
+});
+
+test("planned repeats of a missed card are moved out of the next MISS_GAP cards when possible", () => {
+  const now = 100 * DAY;
+  // 25 cards in a 60-card round: cards repeat, but there are enough to keep a missed one away.
+  const cards0 = Array.from({ length: 25 }, (_, i) => withHistory(`c${i}`, i % 3 ? [1, 1] : [0, 0], now));
+  for (let seed = 1; seed <= 20; seed++) {
+    let cards = cards0;
+    let session = createSmartSession(cards, 60, { now, rng: rng(seed) });
+    const missed = session.queue[0].id;
+    ({ session, cards } = answer(session, cards, false, { now, rng: rng(seed + 100) }));
+    const next = session.queue.slice(1, 1 + MISS_GAP).map((q) => q.id);
+    assert.ok(!next.includes(missed), `seed ${seed}: missed card back within ${MISS_GAP} cards`);
+    assert.ok(noBackToBack(session.queue), `seed ${seed}: back-to-back after the swap`);
+    assert.equal(progress(session).total, 60, "the round keeps its length");
+  }
+});
+
+test("endless: a missed card returns MISS_GAP turns later, not sooner", () => {
+  let cards = addItems([], Array.from({ length: 30 }, (_, i) => `w${i}`), "d").cards;
+  let session = createSmartSession(cards, 0, { rng: rng(5) });
+  const r = rng(6);
+  const misses = []; // [position, id]
+  for (let i = 0; i < 150; i++) {
+    const ok = r() > 0.25;
+    if (!ok) misses.push([session.pos, session.queue[session.pos].id]);
+    ({ session, cards } = answer(session, cards, ok, { rng: r }));
+  }
+  const shown = session.queue.slice(0, session.pos);
+  for (const [pos, id] of misses) {
+    const nextAt = shown.findIndex((q, i) => i > pos && q.id === id);
+    if (nextAt >= 0) assert.ok(nextAt - pos > MISS_GAP, `card missed at ${pos} came back at ${nextAt}`);
+  }
+  assert.ok(shown.some((q) => q.bonus), "booked returns do happen");
 });
 
 test("practice session never changes stats", () => {

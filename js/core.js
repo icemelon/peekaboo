@@ -3,7 +3,7 @@
 
 export const HISTORY_MAX = 20; // per-card results kept (1 = remembered, 0 = not)
 export const RECENCY_DECAY = 0.8; // weight of each older result vs the one after it
-export const MISS_GAP = 3; // a missed card comes back after this many other cards
+export const MISS_GAP = 20; // a missed card comes back after at least this many other cards
 export const MAX_REPEATS = 2; // extra appearances of a missed card per session
 export const MAX_ITEM_LENGTH = 60; // longest card text accepted
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -206,15 +206,22 @@ export function buildSmartQueue(cards, size, { now = Date.now(), rng = Math.rand
  * the round count less, and the last few cards shown are skipped so the same
  * card never comes back-to-back.
  */
-export function pickNext(pool, queue, results = {}, { now = Date.now(), rng = Math.random } = {}) {
+export function pickNext(pool, queue, results = {}, { now = Date.now(), rng = Math.random, avoid = null } = {}) {
   if (!pool.length) return null;
   const recentN = Math.min(RECENT_SKIP, pool.length - 1);
   const recent = new Set(queue.slice(queue.length - recentN).map((q) => q.id));
   const shown = {};
   for (const q of queue) shown[q.id] = (shown[q.id] || 0) + 1;
-  const candidates = pool
-    .filter((c) => !recent.has(c.id))
-    .map((c) => ({ id: c.id, w: (priority(c, now) * (results[c.id] === true ? 0.3 : 1)) / (1 + (shown[c.id] || 0)) }));
+  // `avoid` (cards missed too recently) is skipped too, unless nothing else is left.
+  let allowed = pool.filter((c) => !recent.has(c.id));
+  if (avoid?.size) {
+    const rest = allowed.filter((c) => !avoid.has(c.id));
+    if (rest.length) allowed = rest;
+  }
+  const candidates = allowed.map((c) => ({
+    id: c.id,
+    w: (priority(c, now) * (results[c.id] === true ? 0.3 : 1)) / (1 + (shown[c.id] || 0)),
+  }));
   let r = rng() * candidates.reduce((sum, c) => sum + c.w, 0);
   for (const c of candidates) {
     r -= c.w;
@@ -259,11 +266,26 @@ export function createSmartSession(pool, length, { now = Date.now(), rng = Math.
   return baseSession("smart", queue, {}, now);
 }
 
-// Endless rounds keep a few cards queued ahead, so a missed card can be put
-// back MISS_GAP cards later.
-const ENDLESS_LOOKAHEAD = MISS_GAP + 2;
-function topUp(queue, pool, results, wanted, opts) {
-  while (queue.length < wanted && pool.length) queue.push({ id: pickNext(pool, queue, results, opts), record: true });
+// Endless rounds pick a couple of cards ahead. A missed card is booked to come back
+// MISS_GAP turns later (`due`), and until then the picker leaves it out (`missedAt`).
+const ENDLESS_LOOKAHEAD = 2;
+
+/** Cards missed so recently that they shouldn't be shown at queue index i. */
+function tooSoon(missedAt, i) {
+  return new Set(Object.keys(missedAt || {}).filter((id) => i - missedAt[id] <= MISS_GAP));
+}
+
+function topUp(queue, pool, results, wanted, opts, due = [], missedAt = {}) {
+  while (queue.length < wanted && pool.length) {
+    const i = queue.length;
+    const d = due.findIndex((x) => x.at <= i);
+    if (d >= 0) {
+      queue.push({ id: due[d].id, record: false, bonus: true });
+      due.splice(d, 1);
+      continue;
+    }
+    queue.push({ id: pickNext(pool, queue, results, { ...opts, avoid: tooSoon(missedAt, i) }), record: true });
+  }
 }
 
 /** End a round early (endless rounds end this way). */
@@ -292,8 +314,9 @@ export function progress(session) {
 
 /**
  * Mark the current card. Returns the new { session, cards }.
- * Smart and practice sessions bring a missed card back MISS_GAP cards later
- * (at most MAX_REPEATS times); the full scan keeps strict original order.
+ * Smart and practice sessions bring a missed card back after MISS_GAP other cards
+ * (at most MAX_REPEATS times; in a fixed round only if that many cards are left),
+ * and never sooner where the round's cards allow; the full scan keeps strict order.
  */
 export function answer(session, cards, ok, { now = Date.now(), rng = Math.random } = {}) {
   if (sessionDone(session)) return { session, cards };
@@ -311,22 +334,48 @@ export function answer(session, cards, ok, { now = Date.now(), rng = Math.random
   const results = first ? { ...session.results, [item.id]: ok } : session.results;
 
   const queue = [...session.queue];
+  const repeats = { ...session.repeats };
+  const missedAt = { ...(session.missedAt || {}) };
+  const due = [...(session.due || [])];
+  const here = session.pos;
+  const back = here + 1 + MISS_GAP; // queue index where a missed card may show again
+  if (!ok && session.mode !== "scan") {
+    missedAt[item.id] = here;
+    const again = (repeats[item.id] || 0) < MAX_REPEATS;
+    if (session.endless) {
+      // Book it to come back MISS_GAP turns from now (once at a time).
+      if (again && !due.some((d) => d.id === item.id)) {
+        repeats[item.id] = (repeats[item.id] || 0) + 1;
+        due.push({ id: item.id, at: back });
+      }
+    } else {
+      // Planned copies of this card coming sooner than that: swap for other cards
+      // when the round's cards allow it (a tiny set can't avoid repeats).
+      const roundIds = new Set(queue.map((q) => q.id));
+      const pool = nextCards.filter((c) => roundIds.has(c.id));
+      for (let j = here + 1; j < Math.min(back, queue.length); j++) {
+        if (queue[j].id !== item.id) continue;
+        const near = queue.slice(Math.max(0, j - RECENT_SKIP), j + RECENT_SKIP + 1).map((q) => q.id);
+        const avoid = new Set([item.id, ...near, ...tooSoon(missedAt, j)]);
+        const other = pickNext(pool, queue.slice(0, j), results, { now, rng, avoid });
+        if (other && !near.includes(other) && other !== item.id) queue[j] = { ...queue[j], id: other };
+      }
+      // Show it again only if at least MISS_GAP cards come first; otherwise it waits
+      // for "Practice these again" or the next round.
+      if (again && back <= queue.length) {
+        repeats[item.id] = (repeats[item.id] || 0) + 1;
+        queue.splice(back, 0, { id: item.id, record: false, bonus: true });
+      }
+    }
+  }
   if (session.endless) {
     const ids = new Set(session.pool);
     const pool = nextCards.filter((c) => ids.has(c.id));
-    topUp(queue, pool, results, session.pos + 1 + ENDLESS_LOOKAHEAD, { now, rng });
-  }
-  const repeats = { ...session.repeats };
-  // Already coming up soon anyway? Then don't add another copy (avoids back-to-back).
-  const comingSoon = queue.slice(session.pos + 1, session.pos + 3 + MISS_GAP).some((q) => q.id === item.id);
-  if (!ok && session.mode !== "scan" && !comingSoon && (repeats[item.id] || 0) < MAX_REPEATS) {
-    repeats[item.id] = (repeats[item.id] || 0) + 1;
-    const at = Math.min(session.pos + 1 + MISS_GAP, queue.length);
-    queue.splice(at, 0, { id: item.id, record: false, bonus: true });
+    topUp(queue, pool, results, here + 1 + ENDLESS_LOOKAHEAD, { now, rng }, due, missedAt);
   }
 
   return {
-    session: { ...session, queue, repeats, results, pos: session.pos + 1 },
+    session: { ...session, queue, repeats, results, missedAt, due, pos: here + 1 },
     cards: nextCards,
     recorded,
   };

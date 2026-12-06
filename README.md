@@ -21,7 +21,9 @@ and all data stays on the phone.
   (default 20), or slide all the way right for **∞ Endless**:
   - the cards that need practice most come first; a short set repeats its weakest cards
     to fill the round (never the same card twice in a row);
-  - a miss comes back 3 cards later (up to 2 more times; these don't count toward the round length);
+  - a miss comes back after at least 20 other cards (up to 2 more times; these don't count toward
+    the round length) — in a shorter round, or near its end, it waits for "Practice these again"
+    and the next round instead;
   - Endless picks each next card live until you tap **Finish round**;
   - well-known cards still come back now and then, more as days pass.
 - **Back of English cards**: tap an English word during a round to flip it and see its top three
