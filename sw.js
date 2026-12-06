@@ -5,7 +5,7 @@
 // NETWORK_TIMEOUT_MS. So a new version shows up on the next launch, and the app
 // still opens with no connection.
 // Font slices from jsDelivr: cached on first use, then served from cache.
-const CACHE = "peekaboo-v6";
+const CACHE = "peekaboo-v7";
 const NETWORK_TIMEOUT_MS = 3000;
 const FONT_CACHE = "peekaboo-fonts-v1";
 const APP_FILES = [

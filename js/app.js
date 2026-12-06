@@ -683,13 +683,34 @@ function cardBack(card, { inDetail = false } = {}) {
       : "No explanation found. Open the card from its set to write one.";
     return `<div class="card-back">${word}<p class="muted">${note}</p></div>`;
   }
-  const parts = [];
-  if (st.backEn && b.en) parts.push(`<p class="back-en">${esc(b.en)}</p>`);
-  const mw = st.backEn && b.en && b.source === "dictionary";
-  if (st.backZh && b.zh) parts.push(`<p class="back-zh" lang="zh-CN">${esc(b.zh)}</p>`);
-  if (st.backExample && b.example) parts.push(`<p class="back-example">“${esc(b.example)}”</p>`);
-  if (!parts.length) parts.push(`<p class="muted small">Nothing to show — choose English, Chinese or the example in Settings → Back of the card.</p>`);
-  return `<div class="card-back${inDetail ? " in-detail" : ""}">${word}${parts.join("")}${mw ? mwCredit() : ""}</div>`;
+  // Up to three meanings, each with its part of speech, English and Chinese (as chosen in
+  // Settings); the example sentence goes with the first one.
+  const example = st.backExample && b.example ? `<p class="back-example">“${esc(b.example)}”</p>` : "";
+  const items = core
+    .backSenses(b)
+    .map((s, i) => ({
+      pos: s.pos,
+      en: st.backEn && s.en ? `<p class="back-en">${esc(s.en)}</p>` : "",
+      zh: st.backZh && s.zh ? `<p class="back-zh" lang="zh-CN">${esc(s.zh)}</p>` : "",
+      ex: i === 0 ? example : "",
+    }))
+    .filter((x) => x.en || x.zh);
+  const mw = st.backEn && b.source === "dictionary" && core.backSenses(b).some((s) => s.en);
+  let body;
+  if (items.length > 1) {
+    body = `<ol class="senses">${items
+      .map(
+        (x, i) => `<li class="sense"><span class="sense-n" aria-hidden="true">${"①②③"[i]}</span><div>
+          ${x.pos ? `<span class="pos">${esc(x.pos)}</span>` : ""}${x.en}${x.zh}${x.ex}</div></li>`,
+      )
+      .join("")}</ol>`;
+  } else if (items.length === 1) {
+    const x = items[0];
+    body = `${x.pos ? `<span class="pos">${esc(x.pos)}</span>` : ""}${x.en}${x.zh}${example}`;
+  } else {
+    body = example || `<p class="muted small">Nothing to show — choose English, Chinese or the example in Settings → Back of the card.</p>`;
+  }
+  return `<div class="card-back${inDetail ? " in-detail" : ""}">${word}${body}${mw ? mwCredit() : ""}</div>`;
 }
 
 function summaryView(mode, session) {
@@ -767,9 +788,17 @@ function backPanel(card) {
     return `<section class="panel back-panel">
       <span class="label">Back of the card</span>
       <form data-form="back" class="back-form">
-        <label>English explanation<textarea id="back-en" rows="2" maxlength="300">${esc(b.en || "")}</textarea></label>
-        <label>Chinese meaning<textarea id="back-zh" rows="1" maxlength="200" lang="zh-CN">${esc(b.zh || "")}</textarea></label>
-        <label>Example sentence<textarea id="back-example" rows="2" maxlength="300">${esc(b.example || "")}</textarea></label>
+        ${[0, 1, 2]
+          .map((i) => {
+            const s = core.backSenses(b)[i] || {};
+            return `<fieldset class="sense-edit"><legend>Meaning ${i + 1}${i ? " (optional)" : ""}</legend>
+              <input id="back-pos-${i}" maxlength="30" placeholder="Part of speech (noun, verb…)" value="${esc(s.pos || "")}">
+              <label>English<textarea id="back-en-${i}" rows="2" maxlength="300">${esc(s.en || "")}</textarea></label>
+              <label>Chinese<textarea id="back-zh-${i}" rows="1" maxlength="200" lang="zh-CN">${esc(s.zh || "")}</textarea></label>
+            </fieldset>`;
+          })
+          .join("")}
+        <label>Example sentence (for meaning 1)<textarea id="back-example" rows="2" maxlength="300">${esc(b.example || "")}</textarea></label>
         <div class="row"><button class="btn" type="button" data-action="edit-back-cancel">Cancel</button>
           <button class="btn primary" type="submit">Save</button></div>
       </form>
@@ -1067,9 +1096,14 @@ const explainTried = new Set(); // card ids already looked up this launch
 let autoExplainOff = false; // after a failure, stop filling in by itself until the app restarts
 let lastAutoExplain = 0;
 
-/** An English card whose explanation hasn't been looked up (hand-written ones never need it). */
+/**
+ * An English card whose explanation hasn't been looked up — or was looked up before
+ * cards showed several meanings (no senses list), so it's refreshed once. Hand-written
+ * explanations never are.
+ */
 const needsLookup = (c) =>
-  core.isEnglishWord(c.text) && (!c.back || (c.back.source === "dictionary" && !c.back.checked));
+  core.isEnglishWord(c.text) &&
+  (!c.back || (c.back.source === "dictionary" && (!c.back.checked || (c.back.v || 1) < core.BACK_FORMAT)));
 
 async function explainCards(cards, { overwrite = false, manual = false } = {}) {
   const todo = cards.filter(
@@ -1100,13 +1134,18 @@ async function explainCards(cards, { overwrite = false, manual = false } = {}) {
       const card = cardById(c.id);
       if (!card) continue;
       if (!overwrite && card.back && !needsLookup(card)) continue; // filled meanwhile, or written by hand
+      if (!english && core.hasBackText(card.back)) continue; // lookup failed: keep what the card already has
       const r = english?.get(card.id);
+      const fromMW = Array.isArray(r?.senses) ? r.senses : r?.en ? [{ pos: "", en: r.en }] : [];
+      const senses = fromMW.length
+        ? explain.withChinese(dict, card.text, fromMW.slice(0, core.MAX_SENSES))
+        : explain.chineseOnlySenses(dict, card.text);
       const back = core.cleanBack({
-        en: r?.en || "",
-        zh: explain.zhFromDict(dict, card.text),
+        senses,
         example: r?.example || "",
         source: "dictionary",
         checked: !!english, // English looked up (found or not) — don't ask again
+        v: core.BACK_FORMAT,
         updated_at: new Date(now).toISOString(),
       });
       if (back) changed.push({ ...card, back, updatedAt: now }); // includes "nothing found" markers
@@ -1302,10 +1341,10 @@ app.addEventListener("submit", async (e) => {
     const card = cardById(view.id);
     if (!card) return;
     const now = Date.now();
+    const field = (id) => document.getElementById(id)?.value || "";
     const back = core.cleanBack({
-      en: document.getElementById("back-en").value,
-      zh: document.getElementById("back-zh").value,
-      example: document.getElementById("back-example").value,
+      senses: [0, 1, 2].map((i) => ({ pos: field(`back-pos-${i}`), en: field(`back-en-${i}`), zh: field(`back-zh-${i}`) })),
+      example: field("back-example"),
       source: "manual",
       updated_at: new Date(now).toISOString(),
     });

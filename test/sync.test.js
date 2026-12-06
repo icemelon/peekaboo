@@ -195,7 +195,7 @@ test("the back of a card syncs both ways", () => {
     cards: [{ id: "c1", set_id: "L", text: "dog", added_at: T(2), updated_at: T(2), deleted_at: null,
       back: { en: "A pet that barks.", zh: "狗", example: "My dog runs.", junk: 1 } }],
   });
-  assert.deepEqual(s.cards[0].back, { en: "A pet that barks.", zh: "狗", example: "My dog runs." });
+  assert.deepEqual(s.cards[0].back, { senses: [{ pos: "", en: "A pet that barks.", zh: "狗" }], en: "A pet that barks.", zh: "狗", example: "My dog runs." });
   s = applyRemote(s, { cards: [{ id: "c1", set_id: "L", text: "dog", added_at: T(2), updated_at: T(3), deleted_at: null, back: null }] });
   assert.equal(s.cards[0].back, null);
 });

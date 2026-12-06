@@ -24,8 +24,9 @@ and all data stays on the phone.
   - a miss comes back 3 cards later (up to 2 more times; these don't count toward the round length);
   - Endless picks each next card live until you tap **Finish round**;
   - well-known cards still come back now and then, more as days pass.
-- **Back of English cards**: tap an English word during a round to flip it and see an English
-  explanation, the Chinese meaning and an example sentence (choose which in Settings → Back of
+- **Back of English cards**: tap an English word during a round to flip it and see up to three
+  meanings — each with its part of speech, English explanation and Chinese meaning (matched by
+  part of speech) — plus an example sentence for the first (choose which in Settings → Back of
   the card). English + example: **Merriam-Webster's Elementary Dictionary** (grades 3–5, offensive
   entries skipped) via the Edge Function `explain-cards`; Chinese: **ECDICT**, bundled with the
   app (`dict/ecdict-zh.json`, works offline). Looked up once when the card is added, saved in the

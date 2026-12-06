@@ -358,6 +358,11 @@ test("isEnglishWord and cleanBack", () => {
   assert.ok(!isEnglishWord("大 big"), "mixed Chinese text is left alone");
   assert.equal(cleanBack(null), null);
   assert.equal(cleanBack({ en: " ", zh: "" }), null);
-  assert.deepEqual(cleanBack({ en: " Hi ", zh: "你好", example: "Hi!", source: "evil", x: 1 }), { en: "Hi", zh: "你好", example: "Hi!" });
-  assert.deepEqual(cleanBack({ en: "", zh: "", example: "", source: "dictionary", checked: true }), { en: "", zh: "", example: "", source: "dictionary", checked: true }, "nothing-found marker is kept");
+  assert.deepEqual(cleanBack({ en: " Hi ", zh: "你好", example: "Hi!", source: "evil", x: 1 }),
+    { senses: [{ pos: "", en: "Hi", zh: "你好" }], en: "Hi", zh: "你好", example: "Hi!" }, "an older one-meaning back becomes one sense");
+  assert.deepEqual(cleanBack({ en: "", zh: "", example: "", source: "dictionary", checked: true }),
+    { senses: [], en: "", zh: "", example: "", source: "dictionary", checked: true }, "nothing-found marker is kept");
+  const many = cleanBack({ senses: [{ pos: "noun", en: "A", zh: "甲" }, { pos: "verb", en: "", zh: "" }, { pos: "verb", en: "B" }, { en: "C" }, { en: "D" }] });
+  assert.deepEqual(many.senses.map((s) => s.en), ["A", "B", "C"], "empty meanings dropped, at most three kept");
+  assert.deepEqual([many.en, many.zh], ["A", "甲"], "en / zh repeat the first meaning");
 });

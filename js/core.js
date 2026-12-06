@@ -343,21 +343,45 @@ export function summarize(session) {
 
 // ---------- lists / saved data ----------
 
-/** The back of a card, or null: only the known text fields, trimmed and capped. */
+export const MAX_SENSES = 3;
+
+/**
+ * The back of a card, or null: only the known fields, trimmed and capped.
+ *   { senses: [{ pos, en, zh }] (up to 3), example, en, zh, source, checked, updated_at }
+ * en / zh repeat the first sense, for app versions that show one meaning. Older backs
+ * without senses are read as a single sense.
+ */
 export function cleanBack(back) {
   if (!back || typeof back !== "object") return null;
   const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  const out = { en: text(back.en, 300), zh: text(back.zh, 200), example: text(back.example, 300) };
+  let senses = Array.isArray(back.senses)
+    ? back.senses
+        .map((s) => ({ pos: text(s?.pos, 30), en: text(s?.en, 300), zh: text(s?.zh, 200) }))
+        .filter((s) => s.en || s.zh)
+        .slice(0, MAX_SENSES)
+    : null;
+  if (!senses && (text(back.en, 300) || text(back.zh, 200))) senses = [{ pos: "", en: text(back.en, 300), zh: text(back.zh, 200) }];
+  senses = senses || [];
+  const out = { senses, en: senses[0]?.en || "", zh: senses[0]?.zh || "", example: text(back.example, 300) };
   // Empty is kept only as a "looked up, nothing found" marker, so the word isn't asked again.
-  if (!out.en && !out.zh && !out.example && back.checked !== true) return null;
+  if (!senses.length && !out.example && back.checked !== true) return null;
   if (["dictionary", "claude", "manual"].includes(back.source)) out.source = back.source;
   if (back.checked === true) out.checked = true; // the English dictionary has been asked (found or not)
+  if (Number.isInteger(back.v) && back.v > 0) out.v = back.v; // lookup format (2 = several meanings)
   if (typeof back.updated_at === "string") out.updated_at = back.updated_at;
   return out;
 }
 
+/** Dictionary lookups are saved with this format; older ones are looked up again once. */
+export const BACK_FORMAT = 2;
+
 /** A back with something to show (not just a "nothing found" marker). */
-export const hasBackText = (back) => !!(back && (back.en || back.zh || back.example));
+export const hasBackText = (back) =>
+  !!(back && (back.en || back.zh || back.example || (back.senses || []).some((x) => x.en || x.zh)));
+
+/** The meanings on a back (older backs have one, without a part of speech). */
+export const backSenses = (back) =>
+  back?.senses?.length ? back.senses : back && (back.en || back.zh) ? [{ pos: "", en: back.en || "", zh: back.zh || "" }] : [];
 
 /** English (or other non-Chinese) text with letters in it — the cards that get an explanation. */
 export function isEnglishWord(text) {

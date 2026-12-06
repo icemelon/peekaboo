@@ -28,11 +28,31 @@ test("cleanMarkup strips Merriam-Webster tokens", () => {
   assert.equal(cleanMarkup("the {wi}cat{/wi} , purring"), "the cat, purring");
 });
 
-test("the first matching entry gives the definition and an example sentence", () => {
+test("meanings go round the entries; one-word synonyms are skipped; example from the first", () => {
   assert.deepEqual(explainFromEntries(school, "school"), {
-    en: "A place for teaching and learning.",
+    senses: [
+      { pos: "noun", en: "A place for teaching and learning." },
+      { pos: "noun", en: "A large number of fish swimming together." },
+    ],
     example: "You'll be late for school.",
+    en: "A place for teaching and learning.",
   });
+});
+
+const entry = (id, fl, shortdef) => ({ meta: { id, stems: [id.split(":")[0]], offensive: false }, fl, shortdef });
+test("at most three meanings, one per part of speech first (light: noun, adjective, verb)", () => {
+  const light = [
+    entry("light:1", "noun", ["the bright form of energy that lets us see", "something that gives light"]),
+    entry("light:2", "adjective", ["having little weight", "not dark"]),
+    entry("light:3", "verb", ["to set fire to"]),
+    entry("light:4", "adverb", ["with little baggage"]),
+    entry("lighthouse", "noun", ["a tower with a powerful light"]),
+  ];
+  const r = explainFromEntries(light, "light");
+  assert.deepEqual(r.senses.map((x) => x.pos), ["noun", "adjective", "verb"]);
+  assert.equal(r.senses[2].en, "To set fire to.");
+  const run = [entry("run:1", "verb", ["to go faster than a walk", "to go away quickly", "to take part in a race", "to operate"])];
+  assert.equal(explainFromEntries(run, "run").senses.length, 3, "a single entry gives its first three meanings");
 });
 
 test("words the dictionary doesn't have (a suggestion list) give null", () => {
@@ -52,6 +72,6 @@ test("offensive entries are never used", () => {
 
 test("matches by stem when the headword differs (plurals, phrases)", () => {
   const entries = [{ meta: { id: "mouse", stems: ["mouse", "mice"], offensive: false }, shortdef: ["a small furry animal"] }];
-  assert.equal(explainFromEntries(entries, "mice").en, "A small furry animal.");
+  assert.deepEqual(explainFromEntries(entries, "mice").senses, [{ pos: "", en: "A small furry animal." }]);
   assert.equal(explainFromEntries([{ meta: { id: "house", stems: ["house"] }, shortdef: ["a home"] }], "mice"), null);
 });

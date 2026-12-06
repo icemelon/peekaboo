@@ -3,7 +3,7 @@
 // file bundled with the app, not from here.)
 //
 // Input:  { cards: [{ id, text }] }   (English words/phrases, up to MAX_CARDS)
-// Output: { results: [{ id, found, en?, example? }] }
+// Output: { results: [{ id, found, senses?: [{ pos, en }], example?, en? }] }  (up to 3 senses)
 // The app saves the results on its cards and syncs them, so each word is looked
 // up once. Only signed-in members of an account may call it (protects the key's
 // free 1,000-lookups-a-day allowance).
@@ -42,7 +42,7 @@ function apiKey(req: Request): string {
 
 class LookupError extends Error {}
 
-/** One word from the Elementary Dictionary: { en, example } or null if it isn't there. */
+/** One word from the Elementary Dictionary: { senses, example, en } or null if it isn't there. */
 async function lookUp(word: string, key: string) {
   const res = await fetch(`${MW_URL}${encodeURIComponent(word.toLowerCase())}?key=${encodeURIComponent(key)}`);
   const body = await res.text();

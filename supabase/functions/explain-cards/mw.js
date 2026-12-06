@@ -21,18 +21,19 @@ export function cleanMarkup(text) {
     .trim();
 }
 
-/** The entry for this exact word, skipping offensive ones; null if none (or a suggestion list). */
-export function pickEntry(entries, word) {
-  if (!Array.isArray(entries)) return null;
+/** The entries for this exact word (one per part of speech, usually), skipping offensive ones. */
+export function pickEntries(entries, word) {
+  if (!Array.isArray(entries)) return [];
   const w = word.trim().toLowerCase();
   const safe = entries.filter((e) => e && typeof e === "object" && e.meta && !e.meta.offensive);
   const head = (e) => String(e.meta.id || "").split(":")[0].toLowerCase();
-  return (
-    safe.find((e) => head(e) === w) ||
-    safe.find((e) => (e.meta.stems || []).some((s) => String(s).toLowerCase() === w)) ||
-    null
-  );
+  const exact = safe.filter((e) => head(e) === w);
+  if (exact.length) return exact;
+  return safe.filter((e) => (e.meta.stems || []).some((s) => String(s).toLowerCase() === w));
 }
+
+/** The first matching entry, or null. */
+export const pickEntry = (entries, word) => pickEntries(entries, word)[0] || null;
 
 /** Every sense's dt array in the entry, in order (walks sseq / pseq nesting). */
 function senses(entry) {
@@ -51,30 +52,52 @@ const sentence = (s) => {
   return /[.!?”]$/.test(t) ? t : `${t}.`;
 };
 
-/**
- * { en, example } for a word from an Elementary Dictionary response, or null
- * when the dictionary doesn't have it. The definition is the entry's first
- * short definition; the example is the first illustration sentence, preferring
- * the first sense (the one the definition describes).
- */
-export function explainFromEntries(entries, word) {
-  const entry = pickEntry(entries, word);
-  if (!entry) return null;
-  const dts = senses(entry);
-  const firstText = dts.flat().find((x) => x?.[0] === "text")?.[1];
-  const en = cleanMarkup(entry.shortdef?.[0] ?? firstText ?? "");
-  let example = "";
-  for (const dt of dts) {
+/** An entry's definitions: its short definitions, else the text of each sense. */
+function definitions(entry) {
+  const list = Array.isArray(entry.shortdef) && entry.shortdef.length
+    ? entry.shortdef
+    : senses(entry).map((dt) => dt.find((x) => x?.[0] === "text")?.[1]);
+  return list.map(cleanMarkup).filter((d) => words(d).length >= 2); // not one-word synonyms ("schoolhouse")
+}
+
+/** The first illustration sentence in the entry (its first sense preferred). */
+function firstExample(entry) {
+  for (const dt of senses(entry)) {
     for (const item of dt) {
       const list = item?.[0] === "vis" ? item[1] : item?.[0] === "vimw" ? [item[1]] : [];
       const t = list.map((v) => cleanMarkup(v?.t)).find((s) => words(s).length >= 3);
-      if (t) {
-        example = t;
-        break;
-      }
+      if (t) return sentence(t);
     }
-    if (example) break;
   }
-  if (!en) return null;
-  return { en: sentence(en), example: example ? sentence(example) : "" };
+  return "";
+}
+
+export const MAX_SENSES = 3;
+
+/**
+ * Up to MAX_SENSES meanings for a word from an Elementary Dictionary response,
+ * or null when the dictionary doesn't have it:
+ *   { senses: [{ pos, en }], example, en }
+ * Senses go round the entries (usually one per part of speech) — the main meaning
+ * of each first, then each entry's next meanings — so "light" gives noun,
+ * adjective, verb. The example belongs to the first sense's entry; en is the
+ * first sense (for app versions that show only one meaning).
+ */
+export function explainFromEntries(entries, word) {
+  const picked = pickEntries(entries, word).map((e) => ({ entry: e, defs: definitions(e) })).filter((x) => x.defs.length);
+  if (!picked.length) return null;
+  const out = [];
+  const seen = new Set();
+  for (let round = 0; out.length < MAX_SENSES && picked.some((x) => x.defs.length > round); round++) {
+    for (const { entry, defs } of picked) {
+      if (out.length >= MAX_SENSES) break;
+      const en = defs[round] && sentence(defs[round]);
+      if (!en || seen.has(en.toLowerCase())) continue;
+      seen.add(en.toLowerCase());
+      out.push({ pos: String(entry.fl || "").trim().slice(0, 30), en, entry });
+    }
+  }
+  const example = firstExample(out[0].entry);
+  const result = out.map(({ pos, en }) => ({ pos, en }));
+  return { senses: result, example, en: result[0].en };
 }
