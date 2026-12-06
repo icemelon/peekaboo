@@ -651,9 +651,51 @@ function studyView() {
 }
 
 // ---------- audio (English words) ----------
-// Merriam-Webster's recording when the card has one (played from their server); otherwise,
-// or when it can't play (offline), the device's own English voice.
-let player = null;
+// Merriam-Webster's recording when the card has one, played with the Web Audio API (an
+// <audio> element would show up in the iPhone's Now Playing); otherwise, or when it can't
+// be fetched (offline), the device's own English voice.
+let audioCtx = null;
+let playing = null;
+const recordings = new Map(); // recording URL → Promise<AudioBuffer>
+
+/** The audio context, created and resumed inside a tap (iOS only allows sound after one). */
+function audioContext() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) {
+    // iOS 17+: play like media (also with the silent switch on), not like a ringtone.
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch {
+      /* older iOS */
+    }
+    audioCtx = new Ctx();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+/** Fetch and decode a recording once; later plays are instant. */
+function loadRecording(url) {
+  if (!recordings.has(url)) {
+    const ctx = audioCtx || audioContext();
+    const p = remote
+      .fetchRecording(url)
+      .then((bytes) => new Promise((ok, bad) => ctx.decodeAudioData(bytes, ok, bad)))
+      .catch((err) => {
+        recordings.delete(url); // try again next time
+        throw err;
+      });
+    recordings.set(url, p);
+  }
+  return recordings.get(url);
+}
+
+/** Fetch the recording of the card now showing, so 🔊 plays at once. */
+function prefetchRecording(card) {
+  const url = card?.back?.audio;
+  if (url && remote.configured && navigator.onLine && !recordings.has(url)) loadRecording(url).catch(() => {});
+}
 
 function speakWithVoice(text) {
   if (!("speechSynthesis" in window)) return false;
@@ -661,7 +703,8 @@ function speakWithVoice(text) {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
   u.rate = 0.85;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang === "en-US" && v.localService) || speechSynthesis.getVoices().find((v) => v.lang?.startsWith("en"));
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang === "en-US" && v.localService) || voices.find((v) => v.lang?.startsWith("en"));
   if (voice) u.voice = voice;
   speechSynthesis.speak(u);
   return true;
@@ -669,16 +712,29 @@ function speakWithVoice(text) {
 
 function sayWord(card) {
   if (!card || !core.isEnglishWord(card.text)) return;
-  player?.pause();
+  const ctx = audioContext(); // inside the tap
+  try {
+    playing?.stop();
+  } catch {
+    /* already ended */
+  }
+  playing = null;
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   const url = card.back?.audio;
-  if (!url) {
+  if (!url || !ctx || !remote.configured) {
     speakWithVoice(card.text);
     return;
   }
-  player = new Audio(url);
-  player.play().catch(() => speakWithVoice(card.text));
-  player.onerror = () => speakWithVoice(card.text);
+  loadRecording(url).then(
+    (buffer) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      src.start();
+      playing = src;
+    },
+    () => speakWithVoice(card.text),
+  );
 }
 
 /** A speaker control (a span: it sits inside the flip area, which is itself a button). */
@@ -692,6 +748,7 @@ function studyCard(card, item) {
   const badge = item.bonus ? `<span class="badge">once more · 再来一次</span>` : "";
   const flippable = core.isEnglishWord(card.text) || core.hasBackText(card.back);
   if (!flippable) return `<div class="card-stage">${badge}${cardFace(card.text, "pop")}</div>`;
+  prefetchRecording(card);
   if (!view.flipped) {
     return `<div class="card-stage flip" role="button" tabindex="0" data-action="flip" aria-label="Show the meaning">${badge}${cardFace(card.text, "pop")}
       ${speakButton(card)}<span class="flip-hint">Tap to see the meaning</span></div>`;

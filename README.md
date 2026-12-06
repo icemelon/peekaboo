@@ -35,8 +35,10 @@ and all data stays on the phone.
   again, on the card's page. The Merriam-Webster logo is shown with its definitions, as its API
   terms require.
 - **Audio for English words**: tap 🔊 on a card (front, back or its page) to hear it — Merriam-
-  Webster's recording when the dictionary has one (played from their server), otherwise the
-  device's own English voice (also used offline). Settings → "Say English words aloud when
+  Webster's recording when the dictionary has one, otherwise the device's own English voice
+  (also used offline). Recordings are fetched through the `word-audio` relay function (their
+  server sends no CORS headers) and played with Web Audio, so they don't appear in the iPhone's
+  Now Playing; nothing is stored. Settings → "Say English words aloud when
   their card appears" plays it automatically during rounds.
 - **Import a file** (.txt / .csv, UTF-8 or GBK) into any set, or as a new set named
   after the file — or **type/paste** cards in the app. Duplicates within a set are skipped;

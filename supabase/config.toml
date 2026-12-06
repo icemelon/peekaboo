@@ -434,3 +434,7 @@ verify_jwt = false
 [functions.explain-cards]
 enabled = true
 verify_jwt = false
+
+[functions.word-audio]
+enabled = true
+verify_jwt = false

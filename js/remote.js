@@ -137,6 +137,21 @@ async function callFunction(name, body) {
   throw new Error(message);
 }
 
+/**
+ * A Merriam-Webster recording as bytes, through the word-audio relay (their server sends
+ * no CORS headers, and playing it with Web Audio keeps it out of the iPhone's Now Playing).
+ */
+export async function fetchRecording(url) {
+  const { data } = await sb.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Not signed in.");
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/word-audio?u=${encodeURIComponent(url)}`, {
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Recording unavailable (${res.status})`);
+  return res.arrayBuffer();
+}
+
 /** Email the invitation (Edge Function "send-invite"; owner only). */
 export async function sendInviteEmail(accountId, email) {
   await callFunction("send-invite", { account_id: accountId, email });
