@@ -142,7 +142,7 @@ export async function sendInviteEmail(accountId, email) {
   await callFunction("send-invite", { account_id: accountId, email });
 }
 
-/** English explanations from Merriam-Webster's Elementary Dictionary (Edge Function "explain-cards"): [{ id, found, en, example }]. */
+/** English explanations from Merriam-Webster (Edge Function "explain-cards"): [{ id, found, senses, example, en }]. */
 export async function explainCards(cards) {
   const data = await callFunction("explain-cards", { cards: cards.map((c) => ({ id: c.id, text: c.text })) });
   return data?.results || [];

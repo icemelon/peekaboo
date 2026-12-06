@@ -1,6 +1,6 @@
 // Chinese meanings for English cards, from ECDICT (MIT license — see dict/ECDICT-LICENSE),
 // bundled with the app as dict/ecdict-zh.json (built by tools/build_zh_dict.py): no
-// network, no key. English explanations come from Merriam-Webster's Elementary
+// network, no key. English explanations come from Merriam-Webster's School
 // Dictionary via the explain-cards Edge Function (see remote.js).
 //
 // File format, per word: "n:光；光亮|a:轻的|v:点燃" (meaning per part of speech, most

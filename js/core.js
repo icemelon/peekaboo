@@ -343,11 +343,12 @@ export function summarize(session) {
 
 // ---------- lists / saved data ----------
 
-export const MAX_SENSES = 3;
+export const MAX_SENSES = 8; // stored meanings per card
+export const SHOWN_SENSES = 3; // shown before "More meanings"
 
 /**
  * The back of a card, or null: only the known fields, trimmed and capped.
- *   { senses: [{ pos, en, zh }] (up to 3), example, en, zh, source, checked, updated_at }
+ *   { senses: [{ pos, en, zh }] (up to MAX_SENSES), example, en, zh, source, checked, v, updated_at }
  * en / zh repeat the first sense, for app versions that show one meaning. Older backs
  * without senses are read as a single sense.
  */
@@ -372,8 +373,11 @@ export function cleanBack(back) {
   return out;
 }
 
-/** Dictionary lookups are saved with this format; older ones are looked up again once. */
-export const BACK_FORMAT = 2;
+/**
+ * Dictionary lookups are saved with this format; older ones are looked up again once.
+ * 2: several meanings. 3: School Dictionary (was Elementary), up to 8 meanings.
+ */
+export const BACK_FORMAT = 3;
 
 /** A back with something to show (not just a "nothing found" marker). */
 export const hasBackText = (back) =>

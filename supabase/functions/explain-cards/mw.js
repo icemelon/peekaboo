@@ -1,4 +1,4 @@
-// Reading Merriam-Webster's Elementary Dictionary (sd2) JSON. Plain JS so the
+// Reading Merriam-Webster dictionary JSON (School sd4, Elementary sd2… share the format). Plain JS so the
 // Edge Function (Deno) and the Node unit tests can both import it.
 //
 // A found word is an array of entry objects; a word that isn't found comes back
@@ -72,10 +72,10 @@ function firstExample(entry) {
   return "";
 }
 
-export const MAX_SENSES = 3;
+export const MAX_SENSES = 8; // the card shows 3, the rest behind "More meanings"
 
 /**
- * Up to MAX_SENSES meanings for a word from an Elementary Dictionary response,
+ * Up to MAX_SENSES meanings for a word from a Merriam-Webster dictionary response,
  * or null when the dictionary doesn't have it:
  *   { senses: [{ pos, en }], example, en }
  * Senses go round the entries (usually one per part of speech) — the main meaning

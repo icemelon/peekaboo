@@ -1,6 +1,6 @@
-// explain-cards: English explanations for flash cards from Merriam-Webster's
-// Elementary Dictionary (grades 3–5). (Chinese meanings come from the ECDICT
-// file bundled with the app, not from here.)
+// explain-cards: English explanations for flash cards from a Merriam-Webster
+// dictionary — the School Dictionary (grades 9–11) by default. (Chinese meanings
+// come from the ECDICT file bundled with the app, not from here.)
 //
 // Input:  { cards: [{ id, text }] }   (English words/phrases, up to MAX_CARDS)
 // Output: { results: [{ id, found, senses?: [{ pos, en }], example?, en? }] }  (up to 3 senses)
@@ -9,12 +9,17 @@
 // free 1,000-lookups-a-day allowance).
 //
 // Secrets (Supabase → Edge Functions → Secrets):
-//   MW_ELEMENTARY_KEY   required — a free key from dictionaryapi.com for the Elementary Dictionary
-//   MW_API_URL          optional — only for local testing against a fake endpoint
+//   MW_SCHOOL_KEY       required — a free key from dictionaryapi.com for the dictionary below
+//                       (MW_ELEMENTARY_KEY is read too, the earlier name of this secret)
+//   MW_REFERENCE        optional — which dictionary the key is for: sd4 School (default),
+//                       sd3 Intermediate, sd2 Elementary
+//   MW_API_BASE         optional — only for local testing against a fake endpoint
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 import { explainFromEntries } from "./mw.js";
 
-const MW_URL = Deno.env.get("MW_API_URL") ?? "https://www.dictionaryapi.com/api/v3/references/sd2/json/";
+const MW_BASE = Deno.env.get("MW_API_BASE") ?? "https://www.dictionaryapi.com/api/v3/references/";
+const MW_REFERENCE = (Deno.env.get("MW_REFERENCE") ?? "sd4").trim();
+const MW_URL = `${MW_BASE}${encodeURIComponent(MW_REFERENCE)}/json/`;
 const MAX_CARDS = 40;
 const MAX_TEXT = 60;
 const CONCURRENCY = 4;
@@ -42,7 +47,7 @@ function apiKey(req: Request): string {
 
 class LookupError extends Error {}
 
-/** One word from the Elementary Dictionary: { senses, example, en } or null if it isn't there. */
+/** One word from the dictionary: { senses, example, en } or null if it isn't there. */
 async function lookUp(word: string, key: string) {
   const res = await fetch(`${MW_URL}${encodeURIComponent(word.toLowerCase())}?key=${encodeURIComponent(key)}`);
   const body = await res.text();
@@ -63,8 +68,8 @@ Deno.serve(async (req) => {
 
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return reply(401, { error: "Not signed in." });
-  const key = Deno.env.get("MW_ELEMENTARY_KEY");
-  if (!key) return reply(500, { error: "English explanations aren't set up (MW_ELEMENTARY_KEY missing)." });
+  const key = Deno.env.get("MW_SCHOOL_KEY") || Deno.env.get("MW_ELEMENTARY_KEY");
+  if (!key) return reply(500, { error: "English explanations aren't set up (MW_SCHOOL_KEY missing)." });
 
   let body: { cards?: unknown };
   try {

@@ -24,10 +24,11 @@ and all data stays on the phone.
   - a miss comes back 3 cards later (up to 2 more times; these don't count toward the round length);
   - Endless picks each next card live until you tap **Finish round**;
   - well-known cards still come back now and then, more as days pass.
-- **Back of English cards**: tap an English word during a round to flip it and see up to three
+- **Back of English cards**: tap an English word during a round to flip it and see its top three
   meanings — each with its part of speech, English explanation and Chinese meaning (matched by
-  part of speech) — plus an example sentence for the first (choose which in Settings → Back of
-  the card). English + example: **Merriam-Webster's Elementary Dictionary** (grades 3–5, offensive
+  part of speech) — plus an example sentence for the first; **More meanings** opens the rest
+  (up to eight) (choose which in Settings → Back of
+  the card). English + example: **Merriam-Webster's School Dictionary** (grades 9–11; offensive
   entries skipped) via the Edge Function `explain-cards`; Chinese: **ECDICT**, bundled with the
   app (`dict/ecdict-zh.json`, works offline). Looked up once when the card is added, saved in the
   database (`cards.back`) and synced — never re-asked when you flip. Edit it, or look it up
@@ -127,8 +128,10 @@ Then on the iPhone:
    works and the app offers the share sheet instead. Optional secrets: `INVITE_FROM`, `APP_URL`.
 7. **English explanations** (Edge Function `supabase/functions/explain-cards`): register at
    dictionaryapi.com (free for non-commercial use, 1,000 lookups/day per key), request the
-   **Elementary Dictionary**, and add its key as the secret **`MW_ELEMENTARY_KEY`** under
-   Supabase → Edge Functions → Secrets. Without it, English cards still get their Chinese
+   **School Dictionary**, and add its key as the secret **`MW_SCHOOL_KEY`** under
+   Supabase → Edge Functions → Secrets (the older name `MW_ELEMENTARY_KEY` works too). For a
+   different Merriam-Webster dictionary, also set `MW_REFERENCE` (`sd3` Intermediate, `sd2`
+   Elementary). Without it, English cards still get their Chinese
    meaning. To rebuild the Chinese dictionary: `python3 tools/build_zh_dict.py ecdict.csv`.
 8. **Email templates on new free-tier projects** can't be changed in the dashboard; set them
    with `zsh tools/set_email_templates.sh <project-ref>` (needs a Supabase access token).

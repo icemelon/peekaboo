@@ -656,11 +656,12 @@ function studyCard(card, item) {
   const flippable = core.isEnglishWord(card.text) || core.hasBackText(card.back);
   if (!flippable) return `<div class="card-stage">${badge}${cardFace(card.text, "pop")}</div>`;
   if (!view.flipped) {
-    return `<button class="card-stage flip" data-action="flip" aria-label="Show the meaning">${badge}${cardFace(card.text, "pop")}
-      <span class="flip-hint">Tap to see the meaning</span></button>`;
+    return `<div class="card-stage flip" role="button" tabindex="0" data-action="flip" aria-label="Show the meaning">${badge}${cardFace(card.text, "pop")}
+      <span class="flip-hint">Tap to see the meaning</span></div>`;
   }
-  return `<button class="card-stage flip" data-action="flip" aria-label="Show the word">${cardBack(card)}
-    <span class="flip-hint">Tap to flip back</span></button>`;
+  // A div, not a button: a long back scrolls inside it, which iOS doesn't do inside a button.
+  return `<div class="card-stage flip" role="button" tabindex="0" data-action="flip" aria-label="Show the word">${cardBack(card)}
+    <span class="flip-hint">Tap to flip back</span></div>`;
 }
 
 /** Merriam-Webster's logo, shown with its definitions (required by its API terms). */
@@ -668,7 +669,7 @@ function mwCredit() {
   return `<div class="mw-credit"><picture>
       <source srcset="icons/mw-logo-dark.png" media="(prefers-color-scheme: dark)">
       <img src="icons/mw-logo-light.png" width="50" height="50" alt="Merriam-Webster">
-    </picture><span>English: Merriam-Webster's Elementary Dictionary</span></div>`;
+    </picture><span>English: Merriam-Webster</span></div>`;
 }
 
 /** The back of a card, showing the parts chosen in Settings. */
@@ -696,14 +697,23 @@ function cardBack(card, { inDetail = false } = {}) {
     }))
     .filter((x) => x.en || x.zh);
   const mw = st.backEn && b.source === "dictionary" && core.backSenses(b).some((s) => s.en);
+  // In a round the first SHOWN_SENSES meanings show; "More meanings" opens the rest.
+  // (A span, not a button: the whole card is the flip button.)
+  const hidden = inDetail || view.moreSenses ? 0 : Math.max(0, items.length - core.SHOWN_SENSES);
+  const shown = hidden ? items.slice(0, core.SHOWN_SENSES) : items;
+  const toggle = inDetail || items.length <= core.SHOWN_SENSES
+    ? ""
+    : `<span class="more-senses" role="button" tabindex="0" data-action="more-senses">${
+        hidden ? `More meanings (${hidden}) ▾` : "Fewer meanings ▴"
+      }</span>`;
   let body;
   if (items.length > 1) {
-    body = `<ol class="senses">${items
+    body = `<ol class="senses">${shown
       .map(
-        (x, i) => `<li class="sense"><span class="sense-n" aria-hidden="true">${"①②③"[i]}</span><div>
+        (x, i) => `<li class="sense"><span class="sense-n" aria-hidden="true">${"①②③④⑤⑥⑦⑧"[i]}</span><div>
           ${x.pos ? `<span class="pos">${esc(x.pos)}</span>` : ""}${x.en}${x.zh}${x.ex}</div></li>`,
       )
-      .join("")}</ol>`;
+      .join("")}</ol>${toggle}`;
   } else if (items.length === 1) {
     const x = items[0];
     body = `${x.pos ? `<span class="pos">${esc(x.pos)}</span>` : ""}${x.en}${x.zh}${example}`;
@@ -788,7 +798,7 @@ function backPanel(card) {
     return `<section class="panel back-panel">
       <span class="label">Back of the card</span>
       <form data-form="back" class="back-form">
-        ${[0, 1, 2]
+        ${Array.from({ length: Math.min(core.MAX_SENSES, Math.max(3, core.backSenses(b).length + 1)) }, (_, i) => i)
           .map((i) => {
             const s = core.backSenses(b)[i] || {};
             return `<fieldset class="sense-edit"><legend>Meaning ${i + 1}${i ? " (optional)" : ""}</legend>
@@ -1048,6 +1058,7 @@ function mark(ok) {
   undoStack.push({ key, mode, session, cards: state.cards, outbox: state.outbox, selectedListIds: state.selectedListIds });
   if (undoStack.length > 50) undoStack.shift();
   view.flipped = false;
+  view.moreSenses = false;
   const next = core.answer(session, state.cards, ok);
   setSession(mode, next.session, key);
   state.cards = next.cards;
@@ -1089,7 +1100,7 @@ function addToList(items, source, listId) {
 
 // ---------- explanations (back of English cards) ----------
 // Chinese meaning: ECDICT, bundled with the app. English explanation + example:
-// Merriam-Webster's Elementary Dictionary through the explain-cards function.
+// Merriam-Webster's School Dictionary through the explain-cards function.
 // Saved on the card and synced, so each card is looked up once.
 const explaining = new Set(); // card ids with a lookup in flight
 const explainTried = new Set(); // card ids already looked up this launch
@@ -1343,7 +1354,7 @@ app.addEventListener("submit", async (e) => {
     const now = Date.now();
     const field = (id) => document.getElementById(id)?.value || "";
     const back = core.cleanBack({
-      senses: [0, 1, 2].map((i) => ({ pos: field(`back-pos-${i}`), en: field(`back-en-${i}`), zh: field(`back-zh-${i}`) })),
+      senses: Array.from({ length: core.MAX_SENSES }, (_, i) => ({ pos: field(`back-pos-${i}`), en: field(`back-en-${i}`), zh: field(`back-zh-${i}`) })),
       example: field("back-example"),
       source: "manual",
       updated_at: new Date(now).toISOString(),
@@ -1375,6 +1386,10 @@ app.addEventListener("click", async (e) => {
       break;
     case "flip":
       view.flipped = !view.flipped;
+      render();
+      break;
+    case "more-senses":
+      view.moreSenses = !view.moreSenses;
       render();
       break;
     case "edit-back":

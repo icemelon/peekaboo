@@ -362,7 +362,7 @@ test("isEnglishWord and cleanBack", () => {
     { senses: [{ pos: "", en: "Hi", zh: "你好" }], en: "Hi", zh: "你好", example: "Hi!" }, "an older one-meaning back becomes one sense");
   assert.deepEqual(cleanBack({ en: "", zh: "", example: "", source: "dictionary", checked: true }),
     { senses: [], en: "", zh: "", example: "", source: "dictionary", checked: true }, "nothing-found marker is kept");
-  const many = cleanBack({ senses: [{ pos: "noun", en: "A", zh: "甲" }, { pos: "verb", en: "", zh: "" }, { pos: "verb", en: "B" }, { en: "C" }, { en: "D" }] });
-  assert.deepEqual(many.senses.map((s) => s.en), ["A", "B", "C"], "empty meanings dropped, at most three kept");
+  const many = cleanBack({ senses: [{ pos: "noun", en: "A", zh: "甲" }, { pos: "verb", en: "", zh: "" }, ..."BCDEFGHIJ".split("").map((en) => ({ en }))] });
+  assert.deepEqual(many.senses.map((s) => s.en), ["A", "B", "C", "D", "E", "F", "G", "H"], "empty meanings dropped, at most eight kept");
   assert.deepEqual([many.en, many.zh], ["A", "甲"], "en / zh repeat the first meaning");
 });

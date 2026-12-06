@@ -382,6 +382,9 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 .flip-hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+/* A long back (several meanings opened) stays between the header and the answer buttons and scrolls. */
+.card-stage.flip { overflow: hidden; }
+.card-stage.flip .card-back { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; flex-shrink: 1; min-height: 0; }
 .card-back {
   width: 100%; max-width: 460px; background: var(--surface); border-radius: 22px; padding: 22px 22px 18px;
   box-shadow: var(--shadow); text-align: center; animation: pop 0.22s ease-out;
@@ -419,3 +422,8 @@ select {
 .sense-edit { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .sense-edit legend { font-size: 13px; font-weight: 700; color: var(--muted); padding: 0 4px; }
 .sense-edit input { width: 100%; font: inherit; font-size: 15px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.more-senses {
+  display: inline-block; margin: 2px 0 8px; padding: 6px 14px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--accent);
+  font-size: 14px; font-weight: 700; cursor: pointer;
+}

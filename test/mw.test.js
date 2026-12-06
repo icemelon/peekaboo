@@ -40,7 +40,7 @@ test("meanings go round the entries; one-word synonyms are skipped; example from
 });
 
 const entry = (id, fl, shortdef) => ({ meta: { id, stems: [id.split(":")[0]], offensive: false }, fl, shortdef });
-test("at most three meanings, one per part of speech first (light: noun, adjective, verb)", () => {
+test("meanings go round the parts of speech first (light: noun, adjective, verb, adverb, …)", () => {
   const light = [
     entry("light:1", "noun", ["the bright form of energy that lets us see", "something that gives light"]),
     entry("light:2", "adjective", ["having little weight", "not dark"]),
@@ -49,10 +49,12 @@ test("at most three meanings, one per part of speech first (light: noun, adjecti
     entry("lighthouse", "noun", ["a tower with a powerful light"]),
   ];
   const r = explainFromEntries(light, "light");
-  assert.deepEqual(r.senses.map((x) => x.pos), ["noun", "adjective", "verb"]);
+  assert.deepEqual(r.senses.map((x) => x.pos), ["noun", "adjective", "verb", "adverb", "noun", "adjective"]);
   assert.equal(r.senses[2].en, "To set fire to.");
   const run = [entry("run:1", "verb", ["to go faster than a walk", "to go away quickly", "to take part in a race", "to operate"])];
-  assert.equal(explainFromEntries(run, "run").senses.length, 3, "a single entry gives its first three meanings");
+  assert.equal(explainFromEntries(run, "run").senses.length, 4, "a single entry gives all its short definitions");
+  const many = Array.from({ length: 12 }, (_, i) => entry(`big:${i + 1}`, "noun", [`meaning number ${i + 1}`]));
+  assert.equal(explainFromEntries(many, "big").senses.length, 8, "at most eight meanings");
 });
 
 test("words the dictionary doesn't have (a suggestion list) give null", () => {
