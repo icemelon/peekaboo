@@ -277,6 +277,7 @@ async function runSync({ includeAnswers = false } = {}) {
     state.settings = store.cleanSettings(state.settings); // settings from other devices get the same checks
     save();
     syncStatus = { kind: "ok" };
+    setTimeout(autoExplain, 0);
     // Refresh the screen with what arrived, except where it would interrupt (a round, typing).
     if (!["study", "add"].includes(view.name)) render();
     else showSyncStatus();
@@ -639,13 +640,46 @@ function studyView() {
         <button class="icon-btn" data-action="undo" aria-label="Undo" ${undoStack.length ? "" : "disabled"}>${UNDO_ICON}</button>
       </header>
       ${bar}
-      <div class="card-stage">${item.bonus ? `<span class="badge">once more · 再来一次</span>` : ""}${cardFace(card.text, "pop")}</div>
+      ${studyCard(card, item)}
       <div class="answer">
         <button class="btn answer-btn no" data-action="mark" data-ok="0"><b>✗</b> Not yet</button>
         <button class="btn answer-btn yes" data-action="mark" data-ok="1"><b>✓</b> Got it</button>
       </div>
       ${endless ? `<button class="btn link finish" data-action="finish">Finish round</button>` : ""}
     </div>`;
+}
+
+/** The card in a round: front (the word) or, for English words, a tap-to-flip back. */
+function studyCard(card, item) {
+  const badge = item.bonus ? `<span class="badge">once more · 再来一次</span>` : "";
+  const flippable = core.isEnglishWord(card.text) || !!card.back;
+  if (!flippable) return `<div class="card-stage">${badge}${cardFace(card.text, "pop")}</div>`;
+  if (!view.flipped) {
+    return `<button class="card-stage flip" data-action="flip" aria-label="Show the meaning">${badge}${cardFace(card.text, "pop")}
+      <span class="flip-hint">Tap to see the meaning</span></button>`;
+  }
+  return `<button class="card-stage flip" data-action="flip" aria-label="Show the word">${cardBack(card)}
+    <span class="flip-hint">Tap to flip back</span></button>`;
+}
+
+/** The back of a card, showing the parts chosen in Settings. */
+function cardBack(card, { inDetail = false } = {}) {
+  // The card's own page always shows everything (that's where it's edited); rounds follow Settings.
+  const st = inDetail ? { backEn: true, backZh: true, backExample: true } : state.settings;
+  const b = card.back;
+  const word = inDetail ? "" : `<div class="back-word"${langAttr(card.text)}>${esc(card.text)}</div>`;
+  if (!b) {
+    const note = explaining.has(card.id)
+      ? "Writing the explanation…"
+      : "No explanation yet. Open the card from its set to add one.";
+    return `<div class="card-back">${word}<p class="muted">${note}</p></div>`;
+  }
+  const parts = [];
+  if (st.backEn && b.en) parts.push(`<p class="back-en">${esc(b.en)}</p>`);
+  if (st.backZh && b.zh) parts.push(`<p class="back-zh" lang="zh-CN">${esc(b.zh)}</p>`);
+  if (st.backExample && b.example) parts.push(`<p class="back-example">“${esc(b.example)}”</p>`);
+  if (!parts.length) parts.push(`<p class="muted small">Nothing to show — choose English, Chinese or the example in Settings → Back of the card.</p>`);
+  return `<div class="card-back${inDetail ? " in-detail" : ""}">${word}${parts.join("")}</div>`;
 }
 
 function summaryView(mode, session) {
@@ -707,9 +741,40 @@ function cardDetailView() {
         <div><dt>Last seen</dt><dd>${last}</dd></div>
       </dl>
       <div class="history"><span class="muted small">Recent answers (oldest → newest)</span><div>${dots}</div></div>
+      ${backPanel(card)}
       <button class="btn" data-action="reset-card" data-id="${card.id}">Reset stats</button>
       <button class="btn danger" data-action="remove-card" data-id="${card.id}">Remove card</button>
     </div>`;
+}
+
+function backPanel(card) {
+  const english = core.isEnglishWord(card.text);
+  if (!english && !card.back && !view.editBack) {
+    return `<button class="btn" data-action="edit-back">Add an explanation</button>`;
+  }
+  const b = card.back || {};
+  if (view.editBack) {
+    return `<section class="panel back-panel">
+      <span class="label">Back of the card</span>
+      <form data-form="back" class="back-form">
+        <label>English explanation<textarea id="back-en" rows="2" maxlength="300">${esc(b.en || "")}</textarea></label>
+        <label>Chinese meaning<textarea id="back-zh" rows="1" maxlength="200" lang="zh-CN">${esc(b.zh || "")}</textarea></label>
+        <label>Example sentence<textarea id="back-example" rows="2" maxlength="300">${esc(b.example || "")}</textarea></label>
+        <div class="row"><button class="btn" type="button" data-action="edit-back-cancel">Cancel</button>
+          <button class="btn primary" type="submit">Save</button></div>
+      </form>
+    </section>`;
+  }
+  const source = b.source === "manual" ? "Written by you" : b.source === "claude" ? "Written by Claude" : "";
+  return `<section class="panel back-panel">
+      <span class="label">Back of the card</span>
+      ${cardBack(card, { inDetail: true })}
+      ${source ? `<p class="muted small">${source}</p>` : ""}
+      <div class="row">
+        <button class="btn" data-action="edit-back">Edit</button>
+        ${english ? `<button class="btn" data-action="explain-card" data-id="${card.id}" ${explaining.has(card.id) ? "disabled" : ""}>${card.back ? "Explain again" : "Explain with Claude"}</button>` : ""}
+      </div>
+    </section>`;
 }
 
 /** The set new cards go to: the one picked on the Add screen, else the first chosen set. */
@@ -772,6 +837,16 @@ function settingsView() {
       <label class="switch"><input type="checkbox" data-action="toggle-grid" ${st.grid ? "checked" : ""}>
         <span>Show 田字格 grid</span></label>
       <div class="preview">${cardFace("学", "small-face")}</div>
+    </section>
+    <section class="panel">
+      <span class="label">Back of the card</span>
+      <p class="muted small">English cards flip over during a round to show their meaning. Show:</p>
+      <label class="switch"><input type="checkbox" data-action="toggle-back" data-key="backEn" ${st.backEn ? "checked" : ""}>
+        <span>English explanation</span></label>
+      <label class="switch"><input type="checkbox" data-action="toggle-back" data-key="backZh" ${st.backZh ? "checked" : ""}>
+        <span>Chinese meaning 中文</span></label>
+      <label class="switch"><input type="checkbox" data-action="toggle-back" data-key="backExample" ${st.backExample ? "checked" : ""}>
+        <span>Example sentence</span></label>
     </section>
     <section class="panel">
       <span class="label">Sync</span>
@@ -931,6 +1006,7 @@ function mark(ok) {
   if (!session || core.sessionDone(session)) return;
   undoStack.push({ key, mode, session, cards: state.cards, outbox: state.outbox, selectedListIds: state.selectedListIds });
   if (undoStack.length > 50) undoStack.shift();
+  view.flipped = false;
   const next = core.answer(session, state.cards, ok);
   setSession(mode, next.session, key);
   state.cards = next.cards;
@@ -964,9 +1040,76 @@ function addToList(items, source, listId) {
   state.cards = res.cards;
   queueCards(added);
   commit();
+  explainCards(added); // English words get their explanation in the background
   const dup = res.duplicates.length ? ` · ${res.duplicates.length} already there` : "";
   toast(`Added ${res.added.length} to “${listById(listId).name}”${dup}`);
   return true;
+}
+
+// ---------- explanations (back of English cards) ----------
+const explaining = new Set(); // card ids with a request in flight
+const explainTried = new Set(); // card ids already sent this launch (Claude may have nothing for them)
+let autoExplainOff = false; // after a failure, stop filling in by itself until the app restarts
+let lastAutoExplain = 0;
+
+/**
+ * Ask Claude (via the explain-cards function) for the backs of these cards and
+ * save them like any other edit. `overwrite` replaces existing backs.
+ */
+async function explainCards(cards, { overwrite = false, manual = false } = {}) {
+  const todo = cards.filter(
+    (c) => core.isEnglishWord(c.text) && (overwrite || (!c.back && !explainTried.has(c.id))) && !explaining.has(c.id),
+  );
+  if (!todo.length || !remote.configured) return;
+  const id = accountId();
+  for (let i = 0; i < todo.length; i += 40) {
+    const chunk = todo.slice(i, i + 40);
+    chunk.forEach((c) => {
+      explaining.add(c.id);
+      explainTried.add(c.id);
+    });
+    if (["card", "study"].includes(view.name)) render();
+    try {
+      const results = await remote.explainCards(chunk);
+      if (!state || accountId() !== id) return;
+      const now = Date.now();
+      const changed = [];
+      for (const r of results) {
+        const card = cardById(r.id);
+        if (!card || (!overwrite && card.back)) continue;
+        const back = core.cleanBack({ ...r.back, source: "claude", updated_at: new Date(now).toISOString() });
+        if (!back) continue;
+        changed.push({ ...card, back, updatedAt: now });
+      }
+      if (changed.length) {
+        const byId = new Map(changed.map((c) => [c.id, c]));
+        state.cards = state.cards.map((c) => byId.get(c.id) || c);
+        queueCards(changed);
+        save();
+        scheduleSync();
+      }
+      if (manual) toast(changed.length ? "Explanation updated" : "Claude had nothing to add for this one");
+    } catch (err) {
+      console.warn("explain-cards failed", err);
+      autoExplainOff = true;
+      if (manual) toast(`Couldn't explain: ${remote.explain(err)}`);
+      break;
+    } finally {
+      chunk.forEach((c) => explaining.delete(c.id));
+      if (state && !["add"].includes(view.name)) render();
+    }
+  }
+}
+
+/** Fill in missing backs for English cards (e.g. added before this feature, or on another device). */
+function autoExplain() {
+  if (!state || autoExplainOff || !navigator.onLine || Date.now() - lastAutoExplain < 60_000) return;
+  const missing = state.cards
+    .filter((c) => !c.back && core.isEnglishWord(c.text) && !explaining.has(c.id) && !explainTried.has(c.id))
+    .slice(0, 120);
+  if (!missing.length) return;
+  lastAutoExplain = Date.now();
+  explainCards(missing);
 }
 
 function removeCard(id) {
@@ -1128,6 +1271,23 @@ app.addEventListener("submit", async (e) => {
       meta.currentAccountId = id;
       await attempt(() => refreshAccounts({ open: true }));
     }
+  } else if (form === "back") {
+    const card = cardById(view.id);
+    if (!card) return;
+    const now = Date.now();
+    const back = core.cleanBack({
+      en: document.getElementById("back-en").value,
+      zh: document.getElementById("back-zh").value,
+      example: document.getElementById("back-example").value,
+      source: "manual",
+      updated_at: new Date(now).toISOString(),
+    });
+    const updated = { ...card, back, updatedAt: now };
+    state.cards = state.cards.map((c) => (c.id === card.id ? updated : c));
+    queueCards([updated]);
+    view.editBack = false;
+    commit();
+    toast(back ? "Saved" : "Explanation removed");
   } else if (form === "invite") {
     const email = val("invite-email").toLowerCase();
     const ok = await attempt(() => remote.invite(accountId(), email).then(() => true), btn);
@@ -1147,6 +1307,23 @@ app.addEventListener("click", async (e) => {
   switch (action) {
     case "noop":
       break;
+    case "flip":
+      view.flipped = !view.flipped;
+      render();
+      break;
+    case "edit-back":
+      view.editBack = true;
+      render();
+      break;
+    case "edit-back-cancel":
+      view.editBack = false;
+      render();
+      break;
+    case "explain-card": {
+      const card = cardById(el.dataset.id);
+      if (card) explainCards([card], { overwrite: true, manual: true });
+      break;
+    }
     case "check-update":
       el.disabled = true;
       await checkForUpdate({ manual: true });
@@ -1442,6 +1619,11 @@ app.addEventListener("change", (e) => {
     commit();
     const ta = document.getElementById("add-text");
     if (ta) ta.value = typed;
+  } else if (action === "toggle-back") {
+    state.settings[e.target.dataset.key] = e.target.checked;
+    queueAccount();
+    save();
+    scheduleSync();
   } else if (action === "toggle-grid") {
     state.settings.grid = e.target.checked;
     queueAccount();

@@ -4,6 +4,8 @@ import {
   parseItems,
   addItems,
   isChinese,
+  isEnglishWord,
+  cleanBack,
   normalizeData,
   listCards,
   cardsInLists,
@@ -347,4 +349,14 @@ test("missed card is not added again when it is already coming up", () => {
   const before = session.queue.length;
   ({ session, cards } = answer(session, cards, false));
   assert.equal(session.queue.length, before, "a 2-card round already repeats it");
+});
+
+test("isEnglishWord and cleanBack", () => {
+  assert.ok(isEnglishWord("ice cream"));
+  assert.ok(!isEnglishWord("大象"));
+  assert.ok(!isEnglishWord("7 + 5"));
+  assert.ok(!isEnglishWord("大 big"), "mixed Chinese text is left alone");
+  assert.equal(cleanBack(null), null);
+  assert.equal(cleanBack({ en: " ", zh: "" }), null);
+  assert.deepEqual(cleanBack({ en: " Hi ", zh: "你好", example: "Hi!", source: "evil", x: 1 }), { en: "Hi", zh: "你好", example: "Hi!" });
 });

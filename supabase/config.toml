@@ -430,3 +430,7 @@ content_path = "./supabase/templates/code.html"
 [functions.send-invite]
 enabled = true
 verify_jwt = false
+
+[functions.explain-cards]
+enabled = true
+verify_jwt = false

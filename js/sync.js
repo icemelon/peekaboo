@@ -7,7 +7,7 @@
 //    Latest row per set/card (an edit or a deletion), every answer, and whether
 //    the account's name/settings changed.
 //  - cursor: the server's synced_at of the newest row this device has seen.
-import { newId, isUuid, recordResult, HISTORY_MAX } from "./core.js";
+import { newId, isUuid, recordResult, HISTORY_MAX, cleanBack } from "./core.js";
 
 const iso = (t) => (t == null ? null : new Date(t).toISOString());
 const ms = (s) => (s == null ? null : Date.parse(s));
@@ -41,6 +41,7 @@ export function cardRow(card, accountId, deletedAt = null) {
     text: card.text,
     added_at: iso(card.addedAt),
     progress_reset_at: iso(card.progressResetAt),
+    back: card.back ?? null,
     updated_at: iso(card.updatedAt),
     deleted_at: iso(deletedAt),
   };
@@ -129,6 +130,7 @@ export function applyRemote(state, { sets = [], cards = [], stats = [], statsFor
       addedAt: ms(r.added_at),
       updatedAt: ms(r.updated_at),
       progressResetAt: ms(r.progress_reset_at),
+      back: cleanBack(r.back),
     };
     if (i < 0) all.push({ ...fields, seen: 0, correct: 0, history: [], lastSeen: null });
     else if (fields.updatedAt >= all[i].updatedAt) all[i] = { ...all[i], ...fields };

@@ -14,6 +14,9 @@ export const DEFAULT_SETTINGS = {
   font: "kai", // Chinese font: kai | song | hei
   grid: true, // draw the 田字格 practice grid behind Chinese characters
   splitChinese: true, // import: Chinese words become one card per character
+  backEn: true, // the flipped card shows the English explanation
+  backZh: true, // … the Chinese meaning
+  backExample: true, // … the example sentence
 };
 
 export function cleanSettings(raw) {
@@ -26,6 +29,7 @@ export function cleanSettings(raw) {
   delete settings.sessionSize;
   settings.smartLength = cleanLength(settings.smartLength, 20, { allowEndless: true });
   delete settings.smartCustom; // from the short-lived 20 · Custom · Endless picker
+  for (const k of ["backEn", "backZh", "backExample"]) settings[k] = settings[k] !== false;
   return settings;
 }
 

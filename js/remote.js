@@ -123,18 +123,29 @@ export async function invite(accountId, email) {
   check(await sb.from("account_invites").insert({ account_id: accountId, email: email.trim().toLowerCase() }));
 }
 
-/** Email the invitation (Edge Function "send-invite"; owner only). Throws with a readable message. */
-export async function sendInviteEmail(accountId, email) {
-  const { error } = await sb.functions.invoke("send-invite", { body: { account_id: accountId, email } });
-  if (!error) return;
+/** Call an Edge Function; throws with the function's own error message when it fails. */
+async function callFunction(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
+  if (!error) return data;
   let message = error.message;
   try {
-    const body = await error.context?.json?.();
-    if (body?.error) message = body.error;
+    const details = await error.context?.json?.();
+    if (details?.error) message = details.error;
   } catch {
     /* keep the generic message */
   }
   throw new Error(message);
+}
+
+/** Email the invitation (Edge Function "send-invite"; owner only). */
+export async function sendInviteEmail(accountId, email) {
+  await callFunction("send-invite", { account_id: accountId, email });
+}
+
+/** Explanations for English cards (Edge Function "explain-cards"): [{ id, back: { en, zh, example } }]. */
+export async function explainCards(cards) {
+  const data = await callFunction("explain-cards", { cards: cards.map((c) => ({ id: c.id, text: c.text })) });
+  return data?.results || [];
 }
 
 export async function cancelInvite(accountId, email) {

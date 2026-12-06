@@ -24,6 +24,11 @@ and all data stays on the phone.
   - a miss comes back 3 cards later (up to 2 more times; these don't count toward the round length);
   - Endless picks each next card live until you tap **Finish round**;
   - well-known cards still come back now and then, more as days pass.
+- **Back of English cards**: tap an English word during a round to flip it and see a simple
+  English explanation, the Chinese meaning and an example sentence (choose which in
+  Settings → Back of the card). Written once by Claude when the card is added
+  (Edge Function `explain-cards`, Claude Haiku 5.5), saved in the database (`cards.back`) and
+  synced — never re-asked when you flip. Edit it, or have it rewritten, on the card's page.
 - **Import a file** (.txt / .csv, UTF-8 or GBK) into any set, or as a new set named
   after the file — or **type/paste** cards in the app. Duplicates within a set are skipped;
   new cards go to the end.
@@ -116,7 +121,10 @@ Then on the iPhone:
    GitHub integration): add the secret **`RESEND_API_KEY`** under Supabase → Edge Functions →
    Secrets (a Resend key with sending access for your domain). Without it, inviting still
    works and the app offers the share sheet instead. Optional secrets: `INVITE_FROM`, `APP_URL`.
-7. **Email templates on new free-tier projects** can't be changed in the dashboard; set them
+7. **Card explanations** (Edge Function `supabase/functions/explain-cards`): add the secret
+   **`ANTHROPIC_API_KEY`** under Supabase → Edge Functions → Secrets. Optional: `EXPLAIN_MODEL`
+   (default `claude-haiku-5-5`). Without the key, cards simply have no back until you write one.
+8. **Email templates on new free-tier projects** can't be changed in the dashboard; set them
    with `zsh tools/set_email_templates.sh <project-ref>` (needs a Supabase access token).
 
 Free-tier notes: a project with no activity for ~7 days is paused (the app keeps working on

@@ -185,3 +185,17 @@ test("card rows carry progress resets; a reset clears stats until new answers", 
   assert.equal(row.progress_reset_at, new Date(200).toISOString());
   assert.equal(card.seen, 0);
 });
+
+test("the back of a card syncs both ways", () => {
+  let card = addItems([], ["apple"], "L").cards[0];
+  card = { ...card, back: { en: "A round fruit.", zh: "苹果", example: "I eat an apple.", source: "claude" } };
+  assert.deepEqual(cardRow(card, ACC).back, card.back);
+  let s = applyRemote(baseState(), {
+    sets: [{ id: "L", name: "a", created_at: T(1), updated_at: T(1), deleted_at: null }],
+    cards: [{ id: "c1", set_id: "L", text: "dog", added_at: T(2), updated_at: T(2), deleted_at: null,
+      back: { en: "A pet that barks.", zh: "狗", example: "My dog runs.", junk: 1 } }],
+  });
+  assert.deepEqual(s.cards[0].back, { en: "A pet that barks.", zh: "狗", example: "My dog runs." });
+  s = applyRemote(s, { cards: [{ id: "c1", set_id: "L", text: "dog", added_at: T(2), updated_at: T(3), deleted_at: null, back: null }] });
+  assert.equal(s.cards[0].back, null);
+});

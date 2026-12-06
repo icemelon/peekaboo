@@ -69,6 +69,7 @@ export const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 export function newCard(text, listId, now = Date.now()) {
   return {
     id: newId(), listId, text, addedAt: now, updatedAt: now, progressResetAt: null,
+    back: null, // { en, zh, example, source, updated_at } — the explanation shown when flipped
     seen: 0, correct: 0, history: [], lastSeen: null,
   };
 }
@@ -342,6 +343,22 @@ export function summarize(session) {
 
 // ---------- lists / saved data ----------
 
+/** The back of a card, or null: only the known text fields, trimmed and capped. */
+export function cleanBack(back) {
+  if (!back || typeof back !== "object") return null;
+  const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const out = { en: text(back.en, 300), zh: text(back.zh, 200), example: text(back.example, 300) };
+  if (!out.en && !out.zh && !out.example) return null;
+  if (back.source === "claude" || back.source === "manual") out.source = back.source;
+  if (typeof back.updated_at === "string") out.updated_at = back.updated_at;
+  return out;
+}
+
+/** English (or other non-Chinese) text with letters in it — the cards that get an explanation. */
+export function isEnglishWord(text) {
+  return /[A-Za-z]/.test(text) && !hasChinese(text);
+}
+
 function cleanCard(c, listId) {
   const addedAt = Number(c.addedAt) || Date.now();
   return {
@@ -351,6 +368,7 @@ function cleanCard(c, listId) {
     addedAt,
     updatedAt: Number(c.updatedAt) || addedAt,
     progressResetAt: c.progressResetAt == null ? null : Number(c.progressResetAt),
+    back: cleanBack(c.back),
     seen: Number(c.seen) || 0,
     correct: Number(c.correct) || 0,
     history: Array.isArray(c.history) ? c.history.map((h) => (h ? 1 : 0)).slice(-HISTORY_MAX) : [],
