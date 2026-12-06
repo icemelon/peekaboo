@@ -76,5 +76,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - id: deployment
+      # GitHub Pages sometimes answers "Deployment failed, try again later" (seen when a
+      # push also triggers the Supabase integration). Wait a minute and try once more,
+      # reusing the same uploaded site package.
+      - id: first_try
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.first_try.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.first_try.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - id: deployment
+        run: echo "page_url=${{ steps.first_try.outputs.page_url || steps.retry.outputs.page_url }}" >> "$GITHUB_OUTPUT"
