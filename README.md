@@ -24,11 +24,14 @@ and all data stays on the phone.
   - a miss comes back 3 cards later (up to 2 more times; these don't count toward the round length);
   - Endless picks each next card live until you tap **Finish round**;
   - well-known cards still come back now and then, more as days pass.
-- **Back of English cards**: tap an English word during a round to flip it and see a simple
-  English explanation, the Chinese meaning and an example sentence (choose which in
-  Settings → Back of the card). Written once by Claude when the card is added
-  (Edge Function `explain-cards`, Claude Haiku 5.5), saved in the database (`cards.back`) and
-  synced — never re-asked when you flip. Edit it, or have it rewritten, on the card's page.
+- **Back of English cards**: tap an English word during a round to flip it and see an English
+  explanation, the Chinese meaning and an example sentence (choose which in Settings → Back of
+  the card). English + example: **Merriam-Webster's Elementary Dictionary** (grades 3–5, offensive
+  entries skipped) via the Edge Function `explain-cards`; Chinese: **ECDICT**, bundled with the
+  app (`dict/ecdict-zh.json`, works offline). Looked up once when the card is added, saved in the
+  database (`cards.back`) and synced — never re-asked when you flip. Edit it, or look it up
+  again, on the card's page. The Merriam-Webster logo is shown with its definitions, as its API
+  terms require.
 - **Import a file** (.txt / .csv, UTF-8 or GBK) into any set, or as a new set named
   after the file — or **type/paste** cards in the app. Duplicates within a set are skipped;
   new cards go to the end.
@@ -121,9 +124,11 @@ Then on the iPhone:
    GitHub integration): add the secret **`RESEND_API_KEY`** under Supabase → Edge Functions →
    Secrets (a Resend key with sending access for your domain). Without it, inviting still
    works and the app offers the share sheet instead. Optional secrets: `INVITE_FROM`, `APP_URL`.
-7. **Card explanations** (Edge Function `supabase/functions/explain-cards`): add the secret
-   **`ANTHROPIC_API_KEY`** under Supabase → Edge Functions → Secrets. Optional: `EXPLAIN_MODEL`
-   (default `claude-haiku-5-5`). Without the key, cards simply have no back until you write one.
+7. **English explanations** (Edge Function `supabase/functions/explain-cards`): register at
+   dictionaryapi.com (free for non-commercial use, 1,000 lookups/day per key), request the
+   **Elementary Dictionary**, and add its key as the secret **`MW_ELEMENTARY_KEY`** under
+   Supabase → Edge Functions → Secrets. Without it, English cards still get their Chinese
+   meaning. To rebuild the Chinese dictionary: `python3 tools/build_zh_dict.py ecdict.csv`.
 8. **Email templates on new free-tier projects** can't be changed in the dashboard; set them
    with `zsh tools/set_email_templates.sh <project-ref>` (needs a Supabase access token).
 

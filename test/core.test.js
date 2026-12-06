@@ -359,4 +359,5 @@ test("isEnglishWord and cleanBack", () => {
   assert.equal(cleanBack(null), null);
   assert.equal(cleanBack({ en: " ", zh: "" }), null);
   assert.deepEqual(cleanBack({ en: " Hi ", zh: "你好", example: "Hi!", source: "evil", x: 1 }), { en: "Hi", zh: "你好", example: "Hi!" });
+  assert.deepEqual(cleanBack({ en: "", zh: "", example: "", source: "dictionary", checked: true }), { en: "", zh: "", example: "", source: "dictionary", checked: true }, "nothing-found marker is kept");
 });

@@ -2,6 +2,7 @@ import * as core from "./core.js";
 import * as store from "./store.js";
 import * as sync from "./sync.js";
 import * as remote from "./remote.js";
+import * as explain from "./explain.js";
 
 // Which deploy this code is (written by the deploy workflow; absent in a local checkout).
 const { VERSION = "dev", BUILT = "" } = await import("./version.js").catch(() => ({}));
@@ -652,7 +653,7 @@ function studyView() {
 /** The card in a round: front (the word) or, for English words, a tap-to-flip back. */
 function studyCard(card, item) {
   const badge = item.bonus ? `<span class="badge">once more · 再来一次</span>` : "";
-  const flippable = core.isEnglishWord(card.text) || !!card.back;
+  const flippable = core.isEnglishWord(card.text) || core.hasBackText(card.back);
   if (!flippable) return `<div class="card-stage">${badge}${cardFace(card.text, "pop")}</div>`;
   if (!view.flipped) {
     return `<button class="card-stage flip" data-action="flip" aria-label="Show the meaning">${badge}${cardFace(card.text, "pop")}
@@ -662,24 +663,33 @@ function studyCard(card, item) {
     <span class="flip-hint">Tap to flip back</span></button>`;
 }
 
+/** Merriam-Webster's logo, shown with its definitions (required by its API terms). */
+function mwCredit() {
+  return `<div class="mw-credit"><picture>
+      <source srcset="icons/mw-logo-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="icons/mw-logo-light.png" width="50" height="50" alt="Merriam-Webster">
+    </picture><span>English: Merriam-Webster's Elementary Dictionary</span></div>`;
+}
+
 /** The back of a card, showing the parts chosen in Settings. */
 function cardBack(card, { inDetail = false } = {}) {
   // The card's own page always shows everything (that's where it's edited); rounds follow Settings.
   const st = inDetail ? { backEn: true, backZh: true, backExample: true } : state.settings;
-  const b = card.back;
+  const b = core.hasBackText(card.back) ? card.back : null;
   const word = inDetail ? "" : `<div class="back-word"${langAttr(card.text)}>${esc(card.text)}</div>`;
   if (!b) {
     const note = explaining.has(card.id)
       ? "Writing the explanation…"
-      : "No explanation yet. Open the card from its set to add one.";
+      : "No explanation found. Open the card from its set to write one.";
     return `<div class="card-back">${word}<p class="muted">${note}</p></div>`;
   }
   const parts = [];
   if (st.backEn && b.en) parts.push(`<p class="back-en">${esc(b.en)}</p>`);
+  const mw = st.backEn && b.en && b.source === "dictionary";
   if (st.backZh && b.zh) parts.push(`<p class="back-zh" lang="zh-CN">${esc(b.zh)}</p>`);
   if (st.backExample && b.example) parts.push(`<p class="back-example">“${esc(b.example)}”</p>`);
   if (!parts.length) parts.push(`<p class="muted small">Nothing to show — choose English, Chinese or the example in Settings → Back of the card.</p>`);
-  return `<div class="card-back${inDetail ? " in-detail" : ""}">${word}${parts.join("")}</div>`;
+  return `<div class="card-back${inDetail ? " in-detail" : ""}">${word}${parts.join("")}${mw ? mwCredit() : ""}</div>`;
 }
 
 function summaryView(mode, session) {
@@ -749,7 +759,7 @@ function cardDetailView() {
 
 function backPanel(card) {
   const english = core.isEnglishWord(card.text);
-  if (!english && !card.back && !view.editBack) {
+  if (!english && !core.hasBackText(card.back) && !view.editBack) {
     return `<button class="btn" data-action="edit-back">Add an explanation</button>`;
   }
   const b = card.back || {};
@@ -765,14 +775,14 @@ function backPanel(card) {
       </form>
     </section>`;
   }
-  const source = b.source === "manual" ? "Written by you" : b.source === "claude" ? "Written by Claude" : "";
+  const source = b.source === "manual" ? "Written by you" : b.source === "dictionary" ? "From the dictionaries" : b.source === "claude" ? "Written by Claude" : "";
   return `<section class="panel back-panel">
       <span class="label">Back of the card</span>
       ${cardBack(card, { inDetail: true })}
       ${source ? `<p class="muted small">${source}</p>` : ""}
       <div class="row">
         <button class="btn" data-action="edit-back">Edit</button>
-        ${english ? `<button class="btn" data-action="explain-card" data-id="${card.id}" ${explaining.has(card.id) ? "disabled" : ""}>${card.back ? "Explain again" : "Explain with Claude"}</button>` : ""}
+        ${english ? `<button class="btn" data-action="explain-card" data-id="${card.id}" ${explaining.has(card.id) ? "disabled" : ""}>${core.hasBackText(card.back) ? "Look up again" : "Look up"}</button>` : ""}
       </div>
     </section>`;
 }
@@ -847,6 +857,8 @@ function settingsView() {
         <span>Chinese meaning 中文</span></label>
       <label class="switch"><input type="checkbox" data-action="toggle-back" data-key="backExample" ${st.backExample ? "checked" : ""}>
         <span>Example sentence</span></label>
+      ${mwCredit()}
+      <p class="muted small">Chinese meanings: ECDICT (MIT license), built into the app.</p>
     </section>
     <section class="panel">
       <span class="label">Sync</span>
@@ -1047,21 +1059,25 @@ function addToList(items, source, listId) {
 }
 
 // ---------- explanations (back of English cards) ----------
-const explaining = new Set(); // card ids with a request in flight
-const explainTried = new Set(); // card ids already sent this launch (Claude may have nothing for them)
+// Chinese meaning: ECDICT, bundled with the app. English explanation + example:
+// Merriam-Webster's Elementary Dictionary through the explain-cards function.
+// Saved on the card and synced, so each card is looked up once.
+const explaining = new Set(); // card ids with a lookup in flight
+const explainTried = new Set(); // card ids already looked up this launch
 let autoExplainOff = false; // after a failure, stop filling in by itself until the app restarts
 let lastAutoExplain = 0;
 
-/**
- * Ask Claude (via the explain-cards function) for the backs of these cards and
- * save them like any other edit. `overwrite` replaces existing backs.
- */
+/** An English card whose explanation hasn't been looked up (hand-written ones never need it). */
+const needsLookup = (c) =>
+  core.isEnglishWord(c.text) && (!c.back || (c.back.source === "dictionary" && !c.back.checked));
+
 async function explainCards(cards, { overwrite = false, manual = false } = {}) {
   const todo = cards.filter(
-    (c) => core.isEnglishWord(c.text) && (overwrite || (!c.back && !explainTried.has(c.id))) && !explaining.has(c.id),
+    (c) => core.isEnglishWord(c.text) && (overwrite || (needsLookup(c) && !explainTried.has(c.id))) && !explaining.has(c.id),
   );
-  if (!todo.length || !remote.configured) return;
+  if (!todo.length || !state) return;
   const id = accountId();
+  const dict = await explain.loadZhDict();
   for (let i = 0; i < todo.length; i += 40) {
     const chunk = todo.slice(i, i + 40);
     chunk.forEach((c) => {
@@ -1069,44 +1085,55 @@ async function explainCards(cards, { overwrite = false, manual = false } = {}) {
       explainTried.add(c.id);
     });
     if (["card", "study"].includes(view.name)) render();
+    let english = null;
+    let failure = null;
     try {
-      const results = await remote.explainCards(chunk);
-      if (!state || accountId() !== id) return;
-      const now = Date.now();
-      const changed = [];
-      for (const r of results) {
-        const card = cardById(r.id);
-        if (!card || (!overwrite && card.back)) continue;
-        const back = core.cleanBack({ ...r.back, source: "claude", updated_at: new Date(now).toISOString() });
-        if (!back) continue;
-        changed.push({ ...card, back, updatedAt: now });
-      }
-      if (changed.length) {
-        const byId = new Map(changed.map((c) => [c.id, c]));
-        state.cards = state.cards.map((c) => byId.get(c.id) || c);
-        queueCards(changed);
-        save();
-        scheduleSync();
-      }
-      if (manual) toast(changed.length ? "Explanation updated" : "Claude had nothing to add for this one");
+      if (remote.configured) english = new Map((await remote.explainCards(chunk)).map((r) => [r.id, r]));
     } catch (err) {
-      console.warn("explain-cards failed", err);
-      autoExplainOff = true;
-      if (manual) toast(`Couldn't explain: ${remote.explain(err)}`);
-      break;
-    } finally {
-      chunk.forEach((c) => explaining.delete(c.id));
-      if (state && !["add"].includes(view.name)) render();
+      failure = err;
     }
+    chunk.forEach((c) => explaining.delete(c.id));
+    if (!state || accountId() !== id) return;
+    const now = Date.now();
+    const changed = [];
+    for (const c of chunk) {
+      const card = cardById(c.id);
+      if (!card) continue;
+      if (!overwrite && card.back && !needsLookup(card)) continue; // filled meanwhile, or written by hand
+      const r = english?.get(card.id);
+      const back = core.cleanBack({
+        en: r?.en || "",
+        zh: explain.zhFromDict(dict, card.text),
+        example: r?.example || "",
+        source: "dictionary",
+        checked: !!english, // English looked up (found or not) — don't ask again
+        updated_at: new Date(now).toISOString(),
+      });
+      if (back) changed.push({ ...card, back, updatedAt: now }); // includes "nothing found" markers
+    }
+    if (changed.length) {
+      const byId = new Map(changed.map((c) => [c.id, c]));
+      state.cards = state.cards.map((c) => byId.get(c.id) || c);
+      queueCards(changed);
+      save();
+      scheduleSync();
+    }
+    if (failure) {
+      console.warn("English explanations failed", failure);
+      autoExplainOff = true;
+      if (manual) toast(`Couldn't get the English explanation: ${remote.explain(failure)}`);
+    } else if (manual) {
+      toast(changed.some((c) => core.hasBackText(c.back)) ? "Explanation updated" : "The dictionaries don't have this word");
+    }
+    if (state && view.name !== "add") render();
+    if (failure) break;
   }
 }
 
-/** Fill in missing backs for English cards (e.g. added before this feature, or on another device). */
+/** Fill in explanations not yet looked up (e.g. added before this feature, or on another device). */
 function autoExplain() {
   if (!state || autoExplainOff || !navigator.onLine || Date.now() - lastAutoExplain < 60_000) return;
-  const missing = state.cards
-    .filter((c) => !c.back && core.isEnglishWord(c.text) && !explaining.has(c.id) && !explainTried.has(c.id))
-    .slice(0, 120);
+  const missing = state.cards.filter((c) => needsLookup(c) && !explaining.has(c.id) && !explainTried.has(c.id)).slice(0, 120);
   if (!missing.length) return;
   lastAutoExplain = Date.now();
   explainCards(missing);

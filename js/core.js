@@ -348,11 +348,16 @@ export function cleanBack(back) {
   if (!back || typeof back !== "object") return null;
   const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   const out = { en: text(back.en, 300), zh: text(back.zh, 200), example: text(back.example, 300) };
-  if (!out.en && !out.zh && !out.example) return null;
-  if (back.source === "claude" || back.source === "manual") out.source = back.source;
+  // Empty is kept only as a "looked up, nothing found" marker, so the word isn't asked again.
+  if (!out.en && !out.zh && !out.example && back.checked !== true) return null;
+  if (["dictionary", "claude", "manual"].includes(back.source)) out.source = back.source;
+  if (back.checked === true) out.checked = true; // the English dictionary has been asked (found or not)
   if (typeof back.updated_at === "string") out.updated_at = back.updated_at;
   return out;
 }
+
+/** A back with something to show (not just a "nothing found" marker). */
+export const hasBackText = (back) => !!(back && (back.en || back.zh || back.example));
 
 /** English (or other non-Chinese) text with letters in it — the cards that get an explanation. */
 export function isEnglishWord(text) {
