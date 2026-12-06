@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   backEn: true, // the flipped card shows the English explanation
   backZh: true, // … the Chinese meaning
   backExample: true, // … the example sentence
+  autoSpeak: false, // say English words aloud when their card appears in a round
 };
 
 export function cleanSettings(raw) {
@@ -30,6 +31,7 @@ export function cleanSettings(raw) {
   settings.smartLength = cleanLength(settings.smartLength, 20, { allowEndless: true });
   delete settings.smartCustom; // from the short-lived 20 · Custom · Endless picker
   for (const k of ["backEn", "backZh", "backExample"]) settings[k] = settings[k] !== false;
+  settings.autoSpeak = settings.autoSpeak === true;
   return settings;
 }
 

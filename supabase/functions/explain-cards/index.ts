@@ -3,7 +3,8 @@
 // come from the ECDICT file bundled with the app, not from here.)
 //
 // Input:  { cards: [{ id, text }] }   (English words/phrases, up to MAX_CARDS)
-// Output: { results: [{ id, found, senses?: [{ pos, en }], example?, en? }] }  (up to 3 senses)
+// Output: { results: [{ id, found, senses?: [{ pos, en }], example?, en?, audio? }] }  (up to 8 senses;
+//          audio: the word's Merriam-Webster recording URL, played from their server)
 // The app saves the results on its cards and syncs them, so each word is looked
 // up once. Only signed-in members of an account may call it (protects the key's
 // free 1,000-lookups-a-day allowance).

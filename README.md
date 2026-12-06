@@ -34,6 +34,10 @@ and all data stays on the phone.
   database (`cards.back`) and synced — never re-asked when you flip. Edit it, or look it up
   again, on the card's page. The Merriam-Webster logo is shown with its definitions, as its API
   terms require.
+- **Audio for English words**: tap 🔊 on a card (front, back or its page) to hear it — Merriam-
+  Webster's recording when the dictionary has one (played from their server), otherwise the
+  device's own English voice (also used offline). Settings → "Say English words aloud when
+  their card appears" plays it automatically during rounds.
 - **Import a file** (.txt / .csv, UTF-8 or GBK) into any set, or as a new set named
   after the file — or **type/paste** cards in the app. Duplicates within a set are skipped;
   new cards go to the end.

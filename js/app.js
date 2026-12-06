@@ -650,6 +650,43 @@ function studyView() {
     </div>`;
 }
 
+// ---------- audio (English words) ----------
+// Merriam-Webster's recording when the card has one (played from their server); otherwise,
+// or when it can't play (offline), the device's own English voice.
+let player = null;
+
+function speakWithVoice(text) {
+  if (!("speechSynthesis" in window)) return false;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  u.rate = 0.85;
+  const voice = speechSynthesis.getVoices().find((v) => v.lang === "en-US" && v.localService) || speechSynthesis.getVoices().find((v) => v.lang?.startsWith("en"));
+  if (voice) u.voice = voice;
+  speechSynthesis.speak(u);
+  return true;
+}
+
+function sayWord(card) {
+  if (!card || !core.isEnglishWord(card.text)) return;
+  player?.pause();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  const url = card.back?.audio;
+  if (!url) {
+    speakWithVoice(card.text);
+    return;
+  }
+  player = new Audio(url);
+  player.play().catch(() => speakWithVoice(card.text));
+  player.onerror = () => speakWithVoice(card.text);
+}
+
+/** A speaker control (a span: it sits inside the flip area, which is itself a button). */
+const speakButton = (card) =>
+  core.isEnglishWord(card.text)
+    ? `<span class="speak" role="button" tabindex="0" data-action="speak" data-id="${card.id}" aria-label="Say ${esc(card.text)}">🔊</span>`
+    : "";
+
 /** The card in a round: front (the word) or, for English words, a tap-to-flip back. */
 function studyCard(card, item) {
   const badge = item.bonus ? `<span class="badge">once more · 再来一次</span>` : "";
@@ -657,7 +694,7 @@ function studyCard(card, item) {
   if (!flippable) return `<div class="card-stage">${badge}${cardFace(card.text, "pop")}</div>`;
   if (!view.flipped) {
     return `<div class="card-stage flip" role="button" tabindex="0" data-action="flip" aria-label="Show the meaning">${badge}${cardFace(card.text, "pop")}
-      <span class="flip-hint">Tap to see the meaning</span></div>`;
+      ${speakButton(card)}<span class="flip-hint">Tap to see the meaning</span></div>`;
   }
   // A div, not a button: a long back scrolls inside it, which iOS doesn't do inside a button.
   return `<div class="card-stage flip" role="button" tabindex="0" data-action="flip" aria-label="Show the word">${cardBack(card)}
@@ -677,7 +714,7 @@ function cardBack(card, { inDetail = false } = {}) {
   // The card's own page always shows everything (that's where it's edited); rounds follow Settings.
   const st = inDetail ? { backEn: true, backZh: true, backExample: true } : state.settings;
   const b = core.hasBackText(card.back) ? card.back : null;
-  const word = inDetail ? "" : `<div class="back-word"${langAttr(card.text)}>${esc(card.text)}</div>`;
+  const word = inDetail ? "" : `<div class="back-word"${langAttr(card.text)}>${esc(card.text)} ${speakButton(card)}</div>`;
   if (!b) {
     const note = explaining.has(card.id)
       ? "Writing the explanation…"
@@ -773,7 +810,7 @@ function cardDetailView() {
     <header class="top">${backBtn("set")}
       <h1>${esc(l?.name || "")} <small>#${idx}</small></h1><span class="icon-btn"></span></header>
     <div class="detail">
-      <div class="detail-face">${cardFace(card.text, "small-face")}</div>
+      <div class="detail-face">${cardFace(card.text, "small-face")}${speakButton(card)}</div>
       <div class="level-tag ${core.level(card)}">${LEVEL_LABEL[core.level(card)]}</div>
       <dl class="stats">
         <div><dt>Seen</dt><dd>${card.seen}</dd></div>
@@ -896,6 +933,9 @@ function settingsView() {
         <span>Chinese meaning 中文</span></label>
       <label class="switch"><input type="checkbox" data-action="toggle-back" data-key="backExample" ${st.backExample ? "checked" : ""}>
         <span>Example sentence</span></label>
+      <label class="switch"><input type="checkbox" data-action="toggle-auto-speak" ${st.autoSpeak ? "checked" : ""}>
+        <span>Say English words aloud when their card appears</span></label>
+      <p class="muted small">Tap 🔊 on a card to hear it any time. Recordings: Merriam-Webster; otherwise the device's own voice.</p>
       ${mwCredit()}
       <p class="muted small">Chinese meanings: ECDICT (MIT license), built into the app.</p>
     </section>
@@ -1048,6 +1088,7 @@ function startSession(mode, { fresh = false } = {}) {
   save();
   keepAwake();
   go("study", { mode });
+  autoSpeakCurrent();
 }
 
 function mark(ok) {
@@ -1066,6 +1107,15 @@ function mark(ok) {
   if (navigator.vibrate) navigator.vibrate(ok ? 15 : [20, 40, 20]);
   save();
   render();
+  autoSpeakCurrent();
+}
+
+/** "Say words aloud" setting: speak the card now showing (called from a tap, so iOS allows it). */
+function autoSpeakCurrent() {
+  if (!state?.settings.autoSpeak || view.name !== "study") return;
+  const session = getSession(view.mode);
+  const item = session && !core.sessionDone(session) ? session.queue[session.pos] : null;
+  if (item) sayWord(cardById(item.id));
 }
 
 function undo() {
@@ -1154,6 +1204,7 @@ async function explainCards(cards, { overwrite = false, manual = false } = {}) {
       const back = core.cleanBack({
         senses,
         example: r?.example || "",
+        audio: r?.audio || "",
         source: "dictionary",
         checked: !!english, // English looked up (found or not) — don't ask again
         v: core.BACK_FORMAT,
@@ -1387,6 +1438,9 @@ app.addEventListener("click", async (e) => {
     case "flip":
       view.flipped = !view.flipped;
       render();
+      break;
+    case "speak":
+      sayWord(cardById(el.dataset.id));
       break;
     case "more-senses":
       view.moreSenses = !view.moreSenses;
@@ -1700,6 +1754,11 @@ app.addEventListener("change", (e) => {
     commit();
     const ta = document.getElementById("add-text");
     if (ta) ta.value = typed;
+  } else if (action === "toggle-auto-speak") {
+    state.settings.autoSpeak = e.target.checked;
+    queueAccount();
+    save();
+    scheduleSync();
   } else if (action === "toggle-back") {
     state.settings[e.target.dataset.key] = e.target.checked;
     queueAccount();

@@ -365,4 +365,7 @@ test("isEnglishWord and cleanBack", () => {
   const many = cleanBack({ senses: [{ pos: "noun", en: "A", zh: "甲" }, { pos: "verb", en: "", zh: "" }, ..."BCDEFGHIJ".split("").map((en) => ({ en }))] });
   assert.deepEqual(many.senses.map((s) => s.en), ["A", "B", "C", "D", "E", "F", "G", "H"], "empty meanings dropped, at most eight kept");
   assert.deepEqual([many.en, many.zh], ["A", "甲"], "en / zh repeat the first meaning");
+  const url = "https://media.merriam-webster.com/audio/prons/en/us/mp3/a/apple001.mp3";
+  assert.equal(cleanBack({ en: "x", audio: url }).audio, url, "a Merriam-Webster recording is kept");
+  assert.equal("audio" in cleanBack({ en: "x", audio: "https://evil.example/a.mp3" }), false, "other audio URLs are dropped");
 });

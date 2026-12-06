@@ -72,12 +72,27 @@ function firstExample(entry) {
   return "";
 }
 
+/**
+ * The recording for an audio name, per Merriam-Webster's JSON documentation (section 2.6):
+ * subdirectory "bix" / "gg" for names starting so, "number" for a digit or punctuation,
+ * otherwise the first letter. "" for a missing or odd name.
+ */
+export function audioUrl(audio) {
+  const a = String(audio ?? "");
+  if (!/^[A-Za-z0-9_]+$/.test(a)) return "";
+  const sub = a.startsWith("bix") ? "bix" : a.startsWith("gg") ? "gg" : /^[0-9_]/.test(a) ? "number" : a[0].toLowerCase();
+  return `https://media.merriam-webster.com/audio/prons/en/us/mp3/${sub}/${a}.mp3`;
+}
+
+/** The headword's first recording in an entry (hwi.prs[].sound.audio). */
+const entryAudio = (entry) => audioUrl((entry?.hwi?.prs || []).find((p) => p?.sound?.audio)?.sound.audio);
+
 export const MAX_SENSES = 8; // the card shows 3, the rest behind "More meanings"
 
 /**
  * Up to MAX_SENSES meanings for a word from a Merriam-Webster dictionary response,
  * or null when the dictionary doesn't have it:
- *   { senses: [{ pos, en }], example, en }
+ *   { senses: [{ pos, en }], example, en, audio }   (audio: recording URL or "")
  * Senses go round the entries (usually one per part of speech) — the main meaning
  * of each first, then each entry's next meanings — so "light" gives noun,
  * adjective, verb. The example belongs to the first sense's entry; en is the
@@ -98,6 +113,7 @@ export function explainFromEntries(entries, word) {
     }
   }
   const example = firstExample(out[0].entry);
+  const audio = entryAudio(out[0].entry) || picked.map((x) => entryAudio(x.entry)).find(Boolean) || "";
   const result = out.map(({ pos, en }) => ({ pos, en }));
-  return { senses: result, example, en: result[0].en };
+  return { senses: result, example, en: result[0].en, audio };
 }

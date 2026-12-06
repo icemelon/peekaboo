@@ -368,16 +368,20 @@ export function cleanBack(back) {
   if (!senses.length && !out.example && back.checked !== true) return null;
   if (["dictionary", "claude", "manual"].includes(back.source)) out.source = back.source;
   if (back.checked === true) out.checked = true; // the English dictionary has been asked (found or not)
-  if (Number.isInteger(back.v) && back.v > 0) out.v = back.v; // lookup format (2 = several meanings)
+  if (Number.isInteger(back.v) && back.v > 0) out.v = back.v; // lookup format (see BACK_FORMAT)
+  // Merriam-Webster's recording of the word, played from their server.
+  if (typeof back.audio === "string" && /^https:\/\/media\.merriam-webster\.com\/audio\/prons\/[\w/.-]+\.mp3$/.test(back.audio)) {
+    out.audio = back.audio;
+  }
   if (typeof back.updated_at === "string") out.updated_at = back.updated_at;
   return out;
 }
 
 /**
  * Dictionary lookups are saved with this format; older ones are looked up again once.
- * 2: several meanings. 3: School Dictionary (was Elementary), up to 8 meanings.
+ * 2: several meanings. 3: School Dictionary (was Elementary), up to 8 meanings. 4: audio.
  */
-export const BACK_FORMAT = 3;
+export const BACK_FORMAT = 4;
 
 /** A back with something to show (not just a "nothing found" marker). */
 export const hasBackText = (back) =>
