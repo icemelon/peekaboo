@@ -17,7 +17,7 @@ and all data stays on the phone.
 - **Mark each card** Got it / Not yet. Mis-tapped? ↶ undoes it.
 - **Full scan**: every card, in the original order. Resumes where you stopped.
   At the end you can practise just the missed ones.
-- **Smart review**: set the round length with the slider under the buttons — 5 to 100 cards
+- **Smart review**: set the round length with the slider under the buttons — 10 to 100 cards
   (default 20), or slide all the way right for **∞ Endless**:
   - the cards that need practice most come first; a short set repeats its weakest cards
     to fill the round (never the same card twice in a row);

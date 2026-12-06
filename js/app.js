@@ -27,7 +27,7 @@ const MODE_LABEL = { scan: "Full scan", smart: "Smart review", practice: "Practi
 const LEVEL_LABEL = { new: "New", weak: "Weak", learning: "Learning", strong: "Strong" };
 const LEVELS = ["new", "weak", "learning", "strong"];
 const DEFAULT_ROUND = 20;
-const ROUND_MIN = 5;
+const ROUND_MIN = 10;
 const ROUND_MAX = 100;
 const ROUND_STEP = 5;
 const ENDLESS_NOTCH = ROUND_MAX + ROUND_STEP; // the slider's last position = Endless
@@ -590,7 +590,8 @@ function setView() {
 function roundLength() {
   const len = state.settings.smartLength;
   if (len === 0) return 0;
-  return len >= ROUND_MIN ? Math.min(len, ROUND_MAX) : DEFAULT_ROUND;
+  if (!(len > 0)) return DEFAULT_ROUND;
+  return Math.min(Math.max(len, ROUND_MIN), ROUND_MAX); // e.g. an older 5-card setting → 10
 }
 const lengthFromSlider = (v) => (Number(v) > ROUND_MAX ? 0 : Number(v));
 const lengthLabel = (len) => (len === 0 ? "∞ Endless" : plural(len, "card"));
