@@ -101,7 +101,8 @@ Deno.serve(async (req) => {
       const found = await Promise.all(batch.map((c) => lookUp(c.text, key)));
       batch.forEach((c, j) => results.push(found[j] ? { id: c.id, found: true, ...found[j] } : { id: c.id, found: false }));
     }
-    return reply(200, { results });
+    // format: what this function returns (4 = with recordings), so the app knows a card is fully looked up.
+    return reply(200, { results, format: 4 });
   } catch (err) {
     console.error("explain-cards lookup failed", err);
     const message = err instanceof LookupError ? err.message : "Couldn't reach Merriam-Webster.";

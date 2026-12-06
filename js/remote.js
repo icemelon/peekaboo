@@ -145,7 +145,7 @@ export async function sendInviteEmail(accountId, email) {
 /** English explanations from Merriam-Webster (Edge Function "explain-cards"): [{ id, found, senses, example, en }]. */
 export async function explainCards(cards) {
   const data = await callFunction("explain-cards", { cards: cards.map((c) => ({ id: c.id, text: c.text })) });
-  return data?.results || [];
+  return { results: data?.results || [], format: Number(data?.format) || 3 };
 }
 
 export async function cancelInvite(accountId, email) {

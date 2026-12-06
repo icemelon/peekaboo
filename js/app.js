@@ -1181,9 +1181,15 @@ async function explainCards(cards, { overwrite = false, manual = false } = {}) {
     });
     if (["card", "study"].includes(view.name)) render();
     let english = null;
+    let format = core.BACK_FORMAT;
     let failure = null;
     try {
-      if (remote.configured) english = new Map((await remote.explainCards(chunk)).map((r) => [r.id, r]));
+      if (remote.configured) {
+        const reply = await remote.explainCards(chunk);
+        english = new Map(reply.results.map((r) => [r.id, r]));
+        // An older dictionary function (before recordings) mustn't mark cards as done.
+        format = Math.min(core.BACK_FORMAT, reply.format);
+      }
     } catch (err) {
       failure = err;
     }
@@ -1207,7 +1213,7 @@ async function explainCards(cards, { overwrite = false, manual = false } = {}) {
         audio: r?.audio || "",
         source: "dictionary",
         checked: !!english, // English looked up (found or not) — don't ask again
-        v: core.BACK_FORMAT,
+        v: format,
         updated_at: new Date(now).toISOString(),
       });
       if (back) changed.push({ ...card, back, updatedAt: now }); // includes "nothing found" markers
